@@ -355,6 +355,19 @@ details summary { cursor: pointer; color: var(--accent); }
           <div class="cal-wrap"><div class="cal" id="calendar" role="img" aria-label="Shots per day over the last year"></div></div>
           <div class="cal-legend" id="calendar-legend"></div>
         </section>
+        <!-- Practice Drill Report (2026-12-01): pick one drill set; the report function makes the report
+             fresh (practice_report.ts, a copy of practice_report.py) against the player's earlier sets of
+             that drill. Not saved. The player and their coach (viewing the student's log) both get it. -->
+        <section class="panel" id="practice-panel" hidden>
+          <h2>Practice Drill Report</h2>
+          <div class="small">Pick a set. The report compares it with your earlier sets of the same drill.</div>
+          <div class="share-row">
+            <label>Drill <select id="practice-drill"></select></label>
+            <label>Set <select id="practice-set"></select></label>
+            <button class="primary" id="practice-make">Make report</button>
+          </div>
+          <div class="small" id="practice-msg"></div>
+        </section>
         <section class="panel" id="reports-panel" hidden><h2>Reports</h2><div class="table-wrap"><table id="reports"></table></div></section>
         <!-- Fargo rating (2026-11-13): typed in by the player, their coach or an admin (FargoRate has no
              public feed), every entry kept with its date. From fargo_ratings.
@@ -405,6 +418,10 @@ details summary { cursor: pointer; color: var(--accent); }
       <input id="share-out" readonly><button id="share-copy">Copy</button>
     </div>
     <div class="small" id="share-msg">Anyone with a share link can open this report for 90 days, without signing in.</div>
+    <div class="share-row" id="practice-bar" hidden>
+      <button class="primary" id="practice-print">Open to print or save as PDF</button>
+      <span class="small">Opens the report in its own tab. Then choose Print and Save as PDF (on a phone: Share, then Print).</span>
+    </div>
     <iframe id="report-frame" title="Report" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe>
     <!-- A test's coach report (2026-11-13): the report's three Coach feedback boxes are saved and emailed to the student. -->
     <div class="share-row" id="feedback-bar" hidden>
@@ -1024,9 +1041,10 @@ async function loadScoreboard() {
   let sets;
   allSets = [];
   try { sets = await rows("drill_sets", { player_code: code }); }
-  catch (e) { panel.hidden = true; drawProgress(); return; }
+  catch (e) { panel.hidden = true; drawPracticePicker(); drawProgress(); return; }
   if (code !== playerCode) return;  // another player was picked meanwhile
   allSets = sets;
+  drawPracticePicker();
   playerAssignments = await activeAssignments();
   if (code !== playerCode) return;
   drawProgress();
@@ -1408,6 +1426,7 @@ async function showReport(r) {
   $("report-title").textContent = r.title;
   $("share-out-row").hidden = true; $("share-email").value = "";
   $("share-msg").textContent = "Anyone with a share link can open this report for 90 days, without signing in.";
+  practiceShowing(false);
   const loaded = new Promise((done) => $("report-frame").addEventListener("load", done, { once: true }));
   $("report-frame").srcdoc = (await data.text()).replace(/<head>/i, '<head><base target="_blank">');
   setupFeedback(r, loaded);
@@ -1430,6 +1449,61 @@ $("share-make").onclick = async () => {
       (email ? (data.emailed ? ` and emailed to ${email}.` : `, but the email didn't send: copy the link instead.`) : ".");
   } catch (e) { $("share-msg").textContent = e.message; }
   $("share-make").disabled = false;
+};
+// ---- Practice Drill Report (2026-12-01). The sets come from drill_sets (loadScoreboard's allSets).
+const practiceSets = () => allSets.filter((s) => s.drill && s.shots).sort((a, b) =>
+  a.drill_date === b.drill_date ? b.set_no - a.set_no : (a.drill_date < b.drill_date ? 1 : -1));
+const practiceName = (d) => d.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+function drawPracticePicker() {
+  const sets = practiceSets();
+  $("practice-panel").hidden = !sets.length;
+  if (!sets.length) return;
+  // One entry per drill (names that differ only in case or spaces are one drill), newest first.
+  const drills = [];
+  for (const s of sets) if (!drills.some((d) => practiceName(d) === practiceName(s.drill))) drills.push(s.drill);
+  const keep = $("practice-drill").value;
+  $("practice-drill").innerHTML = drills.map((d) => `<option>${esc(d)}</option>`).join("");
+  if (drills.includes(keep)) $("practice-drill").value = keep;
+  drawPracticeSets();
+  $("practice-msg").textContent = "";
+}
+function drawPracticeSets() {
+  const name = practiceName($("practice-drill").value);
+  $("practice-set").innerHTML = practiceSets().filter((s) => practiceName(s.drill) === name).map((s) =>
+    `<option value="${s.drill_date}|${s.set_no}">${shortDay(s.drill_date)} · set ${s.set_no} · ${s.made} of ${s.shots}</option>`).join("");
+}
+$("practice-drill").onchange = drawPracticeSets;
+let practiceHtml = "";
+function practiceShowing(on) {
+  $("practice-bar").hidden = !on;
+  for (const id of ["share-email", "share-make"]) $(id).parentElement.hidden = on;
+  $("share-msg").hidden = on;
+  if (on) { $("share-out-row").hidden = true; $("feedback-bar").hidden = true; }
+}
+$("practice-make").onclick = async () => {
+  const [date, setNo] = ($("practice-set").value || "").split("|");
+  if (!date) return;
+  if (mock) { $("practice-msg").textContent = "The mock page can't make reports: sign in to try it."; return; }
+  $("practice-make").disabled = true; $("practice-msg").textContent = "Making the report…";
+  try {
+    const res = await callFunction("report", { method: "POST", body: JSON.stringify({
+      action: "practice", player_code: playerCode, drill: $("practice-drill").value, date, set_no: Number(setNo) }) });
+    const data = await res.json().catch(() => null);
+    if (!data?.ok) throw new Error(data?.error || `couldn't make the report (HTTP ${res.status})`);
+    practiceHtml = data.html;
+    openReport = null;
+    $("report-title").textContent = data.title;
+    practiceShowing(true);
+    $("report-frame").srcdoc = data.html.replace(/<head>/i, '<head><base target="_blank">');
+    show("who", "report-view");
+    $("practice-msg").textContent = "";
+  } catch (e) { $("practice-msg").textContent = e.message; }
+  $("practice-make").disabled = false;
+};
+$("practice-print").onclick = () => {
+  const url = URL.createObjectURL(new Blob([practiceHtml], { type: "text/html" }));
+  window.open(url, "_blank");
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
 };
 $("share-copy").onclick = async () => { await navigator.clipboard.writeText($("share-out").value); $("share-copy").textContent = "Copied"; setTimeout(() => ($("share-copy").textContent = "Copy"), 1500); };
 
