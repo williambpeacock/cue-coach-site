@@ -13,7 +13,7 @@ const POCKETS = {
 };
 function tableSvg(d, opts = {}) {
   const across = WID + 2 * RAIL, along = LEN + 2 * RAIL;
-  const at = p => [RAIL + p[1], RAIL + p[0]];  // x along the table runs down the drawing
+  const at = p => [RAIL + p[1], RAIL + LEN - p[0]];  // head rail (x 0) at the bottom, where the shooter stands (Billy, 2026-12-05)
   const pocket = POCKETS[(d.pocket || "").trim().toLowerCase()];
   const s = [];
   s.push(`<svg viewBox="0 0 ${across} ${along}" xmlns="http://www.w3.org/2000/svg" ${opts.id ? `id="${opts.id}"` : ""}>`);
@@ -93,7 +93,7 @@ function tableSvg(d, opts = {}) {
   const zoned = balls.filter(b => Array.isArray(b.zone));
   zoned.forEach(b => {
     const k = balls.indexOf(b) + 1, left = !b.rail;
-    const [x1, y1] = at([b.zone[0], 0]), [x2, y2] = at([b.zone[1], WID]);
+    const [x1, y1] = at([Math.max(b.zone[0], b.zone[1]), 0]), [x2, y2] = at([Math.min(b.zone[0], b.zone[1]), WID]);
     s.push(`<rect x="${x1}" y="${y1}" width="${x2 - x1}" height="${y2 - y1}" fill="var(--orange)" fill-opacity="${k % 2 ? .2 : .1}" stroke="var(--orange)" stroke-opacity=".7" stroke-width=".015"${b.rail ? ' stroke-dasharray=".06 .04"' : ""}/>`);
     const ty = (y1 + y2) / 2 + 0.05, tx = left ? RAIL / 2 : across - RAIL / 2;
     s.push(`<text x="${tx}" y="${ty}" font-size=".16" text-anchor="middle" fill="#f0f0f0">${k}${b.rail ? "R" : ""}</text>`);
