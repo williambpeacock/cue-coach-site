@@ -135,6 +135,18 @@ details.month-fold > summary .small { color: var(--muted); }
 .badge { display: inline-block; font-size: 11px; letter-spacing: .5px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--accent); color: var(--accent); margin-left: 6px; font-weight: 600; }
 .entry .chev { color: var(--muted); font-size: 22px; }
 .perday-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+/* Training log cards (2026-12-07): tap a title to fold the card; "Arrange cards" moves them. Saved per person. */
+.card-head h2 { cursor: pointer; user-select: none; }
+.card-head h2::before { content: "\25BE"; display: inline-block; width: 1.1em; color: var(--muted); font-size: 0.85em; }
+.panel.folded .card-head h2::before { content: "\25B8"; }
+.panel.folded > :not(.card-head), .panel.folded .card-head > :not(h2):not(.card-move) { display: none !important; }
+.card-head h2:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+.card-move { display: none; gap: 6px; margin-left: auto; }
+.arranging .card-move { display: flex; }
+.card-move button { padding: 4px 10px; line-height: 1; }
+.arranging #log-cards > .panel { outline: 1px dashed var(--line); outline-offset: 2px; }
+.arranging .card-head > :not(h2):not(.card-move) { display: none !important; }  /* while arranging, the title row holds just the arrows */
+.cards-bar { display: flex; justify-content: flex-end; gap: 16px; font-size: 13px; margin-bottom: -8px; }
 .seg { display: inline-flex; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 2px; }
 .seg button { border: none; background: none; padding: 5px 12px; border-radius: 6px; color: var(--muted); font-size: 13px; cursor: pointer; }
 .seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
@@ -319,6 +331,12 @@ details summary { cursor: pointer; color: var(--accent); }
         <!-- Coaching (2026-11-13): invites to accept, your coach and your drill. Only on your own log. -->
         <section class="panel" id="coach-panel" hidden></section>
         <div class="cards" id="log-summary"></div>
+        <!-- Card arranging (2026-12-07): fold any card by its title, put them in your own order. -->
+        <div class="cards-bar" id="cards-bar">
+          <button class="link" id="arrange-cards">Arrange cards</button>
+          <button class="link" id="reset-cards" hidden>Reset to standard order</button>
+        </div>
+        <div id="log-cards" style="display:flex;flex-direction:column;gap:18px">
         <!-- Scoreboard (2026-11-13, coaching plan step 4): drills on the Cue Coach list, from drill_sets. -->
         <section class="panel" id="scoreboard-panel" hidden>
           <h2>Scoreboard</h2>
@@ -386,6 +404,7 @@ details summary { cursor: pointer; color: var(--accent); }
           <details id="fargo-all" hidden><summary>Show all entries</summary><div class="table-wrap"><table id="fargo-history"></table></div></details>
           <div id="fargo-msg" class="msg"></div>
         </section>
+        </div>
         <div id="log"></div>
       </div>
       <section class="panel" id="progress-view" hidden><h2>Week by week</h2><div class="charts">
@@ -786,6 +805,7 @@ async function signedIn() {
   leadsOnly = me.role === "staff" && !(await staffPlays());
   $("home-link").hidden = leadsOnly;
   if (leadsOnly) return route(location.hash);
+  await loadCardPrefs();
   // Coaches and admin pick a player; a player (or staff) sees only themself.
   let players = [me];
   if (!["player", "staff"].includes(me.role)) {
@@ -1401,6 +1421,88 @@ async function loadDay(date) {
     status(strokes.some((s) => s.low_confidence) ? "* speed measured with low confidence" : "");
   } catch (e) { status(e.message, true); }
 }
+
+// ---- Training log cards (2026-12-07, Billy): each card folds by its title, and "Arrange cards" puts
+// up/down arrows on them. The choice is the signed-in person's own (a coach looking at a student's log
+// sees their own arrangement), saved in user_prefs so it follows them to any device; a copy in this
+// browser too, used with ?mock=1 or if the database can't be reached. Cards with nothing to show stay
+// hidden wherever they sit. A card added later goes in after its neighbor in the standard order.
+const LOG_CARDS = ["scoreboard-panel", "progress-panel", "payoff-panel", "perday-panel", "calendar-panel", "practice-panel", "reports-panel", "fargo-panel"];
+let cardPrefs = { order: [], folded: [] };
+async function loadCardPrefs() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem("log-cards") || "null"); } catch (_) {}
+  if (!mock) {
+    const { data, error } = await db.from("user_prefs").select("prefs").eq("user_id", me.id).maybeSingle();
+    if (!error && data?.prefs?.log_cards) saved = data.prefs.log_cards;
+  }
+  cardPrefs = { order: Array.isArray(saved?.order) ? saved.order : [], folded: Array.isArray(saved?.folded) ? saved.folded : [] };
+  applyCardPrefs();
+}
+async function saveCardPrefs() {
+  try { localStorage.setItem("log-cards", JSON.stringify(cardPrefs)); } catch (_) {}
+  if (mock) return;
+  const { data } = await db.from("user_prefs").select("prefs").eq("user_id", me.id).maybeSingle();
+  const prefs = { ...(data?.prefs || {}), log_cards: cardPrefs };
+  const { error } = await db.from("user_prefs").upsert({ user_id: me.id, prefs, updated_at: new Date().toISOString() });
+  if (error) status(`Couldn't save your card layout: ${error.message}`, true);
+}
+function cardOrder() {
+  const order = cardPrefs.order.filter((id, i, a) => LOG_CARDS.includes(id) && a.indexOf(id) === i);
+  LOG_CARDS.forEach((id, i) => {
+    if (order.includes(id)) return;
+    const before = LOG_CARDS.slice(0, i).reverse().find((b) => order.includes(b));
+    order.splice(before ? order.indexOf(before) + 1 : 0, 0, id);
+  });
+  return order;
+}
+function applyCardPrefs() {
+  const box = $("log-cards");
+  cardOrder().forEach((id) => box.appendChild($(id)));
+  LOG_CARDS.forEach((id) => setFolded(id, cardPrefs.folded.includes(id)));
+}
+function setFolded(id, folded) {
+  $(id).classList.toggle("folded", folded);
+  $(id).querySelector(".card-head h2").setAttribute("aria-expanded", String(!folded));
+}
+function toggleCard(id) {
+  const folded = !$(id).classList.contains("folded");
+  setFolded(id, folded);
+  cardPrefs.folded = folded ? [...new Set([...cardPrefs.folded, id])] : cardPrefs.folded.filter((f) => f !== id);
+  saveCardPrefs();
+  if (!folded) window.dispatchEvent(new Event("resize"));  // charts drawn while folded get their size back
+}
+function moveCard(id, step) {
+  const box = $("log-cards"), shown = [...box.children].filter((c) => !c.hidden);
+  const i = shown.indexOf($(id)), j = i + step;
+  if (i < 0 || j < 0 || j >= shown.length) return;
+  box.insertBefore($(id), step < 0 ? shown[j] : shown[j].nextSibling);
+  cardPrefs.order = [...box.children].map((c) => c.id);
+  saveCardPrefs();
+  $(id).querySelector(`.card-move button[data-step="${step}"]`).focus();
+}
+// Each card gets a header row (its title, plus the arrows shown while arranging).
+LOG_CARDS.forEach((id) => {
+  const card = $(id), h2 = card.querySelector("h2");
+  let head = h2.parentElement;
+  if (head === card) { head = document.createElement("div"); head.className = "perday-head"; card.insertBefore(head, h2); head.appendChild(h2); }
+  head.classList.add("card-head");
+  h2.tabIndex = 0; h2.setAttribute("role", "button");
+  h2.onclick = () => toggleCard(id);
+  h2.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleCard(id); } };
+  const name = h2.textContent;
+  const move = document.createElement("span"); move.className = "card-move";
+  move.innerHTML = `<button data-step="-1" aria-label="Move ${esc(name)} up">↑</button><button data-step="1" aria-label="Move ${esc(name)} down">↓</button>`;
+  move.querySelectorAll("button").forEach((b) => (b.onclick = () => moveCard(id, Number(b.dataset.step))));
+  head.appendChild(move);
+});
+$("arrange-cards").onclick = () => {
+  const on = !$("log-view").classList.contains("arranging");
+  $("log-view").classList.toggle("arranging", on);
+  $("arrange-cards").textContent = on ? "Done" : "Arrange cards";
+  $("reset-cards").hidden = !on;
+};
+$("reset-cards").onclick = () => { cardPrefs.order = []; applyCardPrefs(); saveCardPrefs(); };
 
 // ---- Reports (2026-11-09): the Cue Coach Reports saved for this player (cue_coach_report.py
 // --publish). The database decides who sees which: the player sees their own player reports,
