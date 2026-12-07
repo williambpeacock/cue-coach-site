@@ -1387,8 +1387,8 @@ async function loadDay(date) {
     $("day-title").textContent = `${longDate(date)} · ${strokes.length} strokes`;
     $("day-cards").innerHTML = sessionCards(allSessions.find((s) => s.local_date === date));
     window.scrollTo(0, 0);
-    // The cue path viewer (viewer.html, 2026-11-06): admins and coaches only until left/right is confirmed.
-    const paths = !mock && ["admin", "coach"].includes(me.role);
+    // The cue path viewer (viewer.html, 2026-11-06): for everyone since 2026-12-07 (admins and coaches before).
+    const paths = !mock;
     const time = (s) => new Date(s.recorded_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
     const pathLink = (s) => {
       const label = `${date} ${time(s)} · ${s.impact_speed_mps > 0 ? fmt(s.impact_speed_mps, 2) + " m/s" : "stroke " + (s.stroke_no + 1)}`;
