@@ -234,6 +234,16 @@ td.fb-text { white-space: normal; min-width: 180px; }
 .fb-reply { display: flex; flex-direction: column; gap: 6px; }
 .fb-reply textarea { font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; width: 100%; resize: vertical; }
 tr.fb-answer-row td { border-top: none; padding-top: 0; }
+/* Player updates (2026-12-07): admins email the players (updates.js). */
+#updates input[type=text], #updates textarea { font: inherit; color: var(--fg); background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; width: 100%; }
+#updates textarea { resize: vertical; min-height: 200px; }
+.up-preview { background: #f6f7f6; color: #1d2321; border-radius: 10px; padding: 18px; font-size: 15px; }
+.up-preview p { margin: 0 0 12px; } .up-preview a { color: #0b6e4f; }
+.up-preview .foot { font-size: 12px; color: #6b7470; text-align: center; margin: 14px 0 0; }
+#updates button:disabled { opacity: .45; cursor: default; }
+#up-history th, #up-history td { text-align: left; vertical-align: top; }
+#up-history summary { cursor: pointer; color: var(--fg); }
+.up-body { white-space: pre-wrap; font-size: 13px; color: var(--muted); max-width: 520px; }
 /* Admin Dashboard (2026-11-15): player engagement, admins only (dashboard.js). */
 .dash { display: flex; flex-direction: column; gap: 18px; }
 .dash-controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
@@ -269,6 +279,7 @@ details summary { cursor: pointer; color: var(--accent); }
         <button id="acct-btn" aria-haspopup="true" aria-expanded="false"><span id="me"></span> ▾</button>
         <div class="acct-menu" id="acct-menu" hidden>
           <button id="feedback-link">Send feedback</button>
+          <button id="updates-pref" hidden>Update emails: on</button>
           <button id="setpw">Set password</button>
           <button id="delete-link">Delete account</button>
           <button id="signout">Sign out</button>
@@ -458,6 +469,7 @@ details summary { cursor: pointer; color: var(--accent); }
       <a class="tile" id="booth-link" href="booth.html" hidden><b>Booth</b><span>Sign a visitor up at a show</span></a>
       <button class="tile" id="dash-link" hidden><b>Dashboard</b><span>How players are using Cue Coach</span><em class="count" id="dash-count"></em></button>
       <button class="tile" id="people-link" hidden><b>People</b><span>Invite someone, change roles</span></button>
+      <button class="tile" id="updates-link" hidden><b>Player updates</b><span>Email players about app and website news</span><em class="count" id="updates-count"></em></button>
       <button class="tile" id="fb-inbox-link" hidden><b>Feedback inbox</b><span>Sort and answer what testers send</span><em class="count" id="fb-count"></em></button>
       <button class="tile" id="ov-link" hidden><b>Coaching overview</b><span>Tests stuck or waiting long, emails that failed</span><em class="count" id="ov-count"></em></button>
       <a class="tile" id="tv-link" href="tv.html" hidden><b>TV view</b><span>Live numbers on a screen by the table</span></a>
@@ -658,6 +670,27 @@ details summary { cursor: pointer; color: var(--accent); }
     </section>
   </div>
 
+  <!-- Player updates (2026-12-07, docs/plans/player_updates_plan.md): admins email the players (updates.js). -->
+  <section class="panel" id="updates" hidden>
+    <div><button class="link" id="up-back">← Team</button></div>
+    <h2>Player updates</h2>
+    <p class="small">Email the players about app and website news. It goes to everyone with their own login and a shot in
+      the last 60 days, every coach, and all staff; not admins, and not anyone who turned update emails off. Each person gets
+      their own email from team@cue-coach.com, and replies come to the team@ mailbox.</p>
+    <div id="up-audience" class="small">Counting…</div>
+    <input type="text" id="up-subject" maxlength="200" placeholder="Subject, e.g. New in Cue Coach: see your cue path" aria-label="Subject">
+    <textarea id="up-body" maxlength="20000" aria-label="Message" placeholder="What's new, in a few short paragraphs. Leave a blank line between paragraphs. Links like https://cue-coach.com/app become clickable."></textarea>
+    <p class="small">"Hi &lt;first name&gt;," goes at the top, and "The Cue Coach team" and a "Turn off update emails" link at the bottom, by themselves.</p>
+    <details><summary>Preview</summary><div class="up-preview" id="up-preview"></div></details>
+    <div class="share-row">
+      <button id="up-test">Send me a test</button>
+      <button class="primary" id="up-send" disabled>Send to players</button>
+    </div>
+    <div id="up-msg" class="msg">Send yourself a test first; then Send to players lights up.</div>
+    <h2>Sent</h2>
+    <div class="table-wrap"><table id="up-history"></table></div>
+  </section>
+
   <!-- Feedback (2026-11-17, docs/plans/feedback_plan.md): everyone sends; admins sort and answer (feedback.js). -->
   <section class="panel" id="feedback" hidden>
     <div><button class="link" id="fb-back">← Back</button></div>
@@ -709,6 +742,7 @@ details summary { cursor: pointer; color: var(--accent); }
 <script src="drill_table.js" defer></script>
 <script src="dashboard.js" defer></script>
 <script src="feedback.js" defer></script>
+<script src="updates.js" defer></script>
 <script src="coaching.js" defer></script>
 <script src="people.js" defer></script>
 <script src="leads.js" defer></script>
@@ -728,10 +762,10 @@ const MPH = 2.237;
 const mock = new URLSearchParams(location.search).has("mock");
 const $ = (id) => document.getElementById(id);
 // Which tab each page belongs to (2026-11-25): lit in the tab row.
-const TAB_OF = { home: "home-link", day: "home-link", students: "students-link", team: "team-link", overview: "team-link", people: "team-link", leads: "team-link", stock: "team-link", dash: "team-link" };
+const TAB_OF = { home: "home-link", day: "home-link", students: "students-link", team: "team-link", overview: "team-link", people: "team-link", updates: "team-link", leads: "team-link", stock: "team-link", dash: "team-link" };
 let viewFrom = null;  // "coaches" or "team" while showing someone else's log from there
 const show = (...ids) => {
-  ["signin", "reset", "home", "day", "who", "team", "overview", "people", "students", "leads", "stock", "dash", "feedback", "report-view", "delete-account"].forEach((id) => ($(id).hidden = !ids.includes(id)));
+  ["signin", "reset", "home", "day", "who", "team", "overview", "people", "updates", "students", "leads", "stock", "dash", "feedback", "report-view", "delete-account"].forEach((id) => ($(id).hidden = !ids.includes(id)));
   // Someone else's log opened from Coaches Corner or Team keeps that tab lit, with a back link (2026-11-27).
   const inLog = ids.some((id) => ["home", "day", "report-view"].includes(id));
   if (!inLog) viewFrom = null;
@@ -743,7 +777,7 @@ const show = (...ids) => {
   if ($("acct-menu")) closeAcct();
 };
 // Page addresses (2026-11-25): #log, #progress, #coaches, #team, #team/leads, #team/inventory,
-// #team/dashboard, #team/people, #feedback. Bookmarks and Back work; route() opens the page.
+// #team/dashboard, #team/people, #team/updates, #feedback. Bookmarks and Back work; route() opens the page.
 let routing = false;
 function setAddr(h) {
   if (location.hash === h) return;
@@ -800,11 +834,12 @@ async function signedIn() {
   $("me").textContent = `${me.display_name || me.player_code || ""}${mock ? " (mock data)" : ""}`;
   $("signout").hidden = mock; $("setpw").hidden = mock;
   checkDeletion();
+  updatesPref();
   const admin = me.role === "admin", team = ["admin", "staff"].includes(me.role);
   $("students-link").hidden = !["admin", "coach"].includes(me.role);
   $("team-link").hidden = !team;
   ["leads-link", "stock-link", "booth-link"].forEach((id) => ($(id).hidden = !team));
-  ["dash-link", "people-link", "fb-inbox-link", "ov-link", "tv-link"].forEach((id) => ($(id).hidden = !admin));  // admin_dashboard refuses everyone else too
+  ["dash-link", "people-link", "updates-link", "fb-inbox-link", "ov-link", "tv-link"].forEach((id) => ($(id).hidden = !admin));  // admin_dashboard refuses everyone else too
   // Staff (2026-11-05) see Leads and Inventory (2026-11-08), no People page. A staff member who is
   // also a player (has a player code, or a coach's invite or link waiting) gets their own training
   // log too, like a player (2026-11-16: Katherine, KS01, couldn't see Billy's invite). Others: Leads.
@@ -858,6 +893,7 @@ function route(hash) {
     if (r === "team/inventory" && team) return void loadStock();
     if (r === "team/dashboard" && admin) return void loadDashboard();
     if (r === "team/people" && admin) return void loadPeople();
+    if (r === "team/updates" && admin) return void loadUpdates();
     if (r === "team/coaching" && admin) return void loadOverview();
     if (r === "feedback") return void loadFeedback();
     if ((r === "log" || r === "progress") && !leadsOnly) {
@@ -902,6 +938,7 @@ async function teamCounts() {
   ];
   if (admin) jobs.push(
     coachingStuck().then((items) => put("ov-count", items.length ? `<b>${items.length}</b> to look at` : "Nothing stuck")),
+    updatesTileCount().then((html) => put("updates-count", html)),
     rows("feedback", "status").then((F) => {
       const nw = F.filter((r) => r.status === "new").length, open = F.filter((r) => ["new", "looking"].includes(r.status)).length;
       put("fb-count", `<b>${nw}</b> new · <b>${open}</b> open`);
@@ -965,7 +1002,7 @@ async function loadPlayer() {
     loadFargo();
     loadScoreboard();
     loadPayoff();
-    if ($("team").hidden && $("overview").hidden && $("people").hidden && $("students").hidden && $("leads").hidden && $("stock").hidden && $("dash").hidden && $("feedback").hidden && $("delete-account").hidden) show("who", "home");  // an admin page opened meanwhile stays open
+    if ($("team").hidden && $("overview").hidden && $("people").hidden && $("updates").hidden && $("students").hidden && $("leads").hidden && $("stock").hidden && $("dash").hidden && $("feedback").hidden && $("delete-account").hidden) show("who", "home");  // an admin page opened meanwhile stays open
     status(sessions.length ? "" : "No sessions yet: record a shot with the app.");
   } catch (e) { status(e.message, true); }
 }

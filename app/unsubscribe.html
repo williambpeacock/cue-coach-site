@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Cue Coach update emails</title>
+<!-- The "Turn off update emails" link in a player update (2026-12-07, docs/plans/player_updates_plan.md).
+     The address carries the login's id (u) and a signed token (t); the `updates` edge function checks
+     them, so no sign-in is needed. One button turns them off (not the page opening by itself: some
+     mail scanners open every link in an email), and then back on. Uses config.js for the project address, as index.html does. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #1c1e22; --panel: #2a2a2e; --panel-2: #34343a; --line: #52525b;
+  --fg: #f4f4f5; --muted: #b4b4bb; --accent: #e8792e; --accent-ink: #1c1e22; --bad: #fca5a5;
+  --display: "Oswald", "Arial Narrow", sans-serif;
+  --body: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 var(--body); }
+.page { max-width: 560px; margin: 0 auto; padding: 24px 16px 48px; display: flex; flex-direction: column; gap: 18px; }
+header { border-bottom: 2px solid var(--accent); padding-bottom: 12px; }
+.brand { font-family: var(--display); font-size: 14px; letter-spacing: 3px; color: var(--accent); }
+h1 { margin: 2px 0 0; font-family: var(--display); font-weight: 600; font-size: 30px; line-height: 1.1; }
+.panel { background: var(--panel); border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+p { margin: 0; }
+.muted { color: var(--muted); font-size: 14px; }
+.err { color: var(--bad); }
+button { font: inherit; font-weight: 600; background: var(--panel-2); color: var(--fg); border: 1px solid var(--line); border-radius: 10px; padding: 12px; cursor: pointer; }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+a { color: var(--accent); }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header><div class="brand">CUE COACH</div><h1>Update emails</h1></header>
+  <section class="panel">
+    <p id="msg">One moment…</p>
+    <p class="muted" id="sub" hidden>Coaching and account emails still come. You can turn update emails back on here, or any time from the menu under your name at <a href="./">cue-coach.com/app</a>.</p>
+    <button id="toggle" hidden></button>
+  </section>
+</div>
+<script src="config.js"></script>
+<script>
+const q = new URLSearchParams(location.search), u = q.get("u") || "", t = q.get("t") || "";
+const msg = document.getElementById("msg"), sub = document.getElementById("sub"), btn = document.getElementById("toggle");
+async function set(on) {
+  btn.disabled = true;
+  try {
+    const res = await fetch(`${CUE_CONFIG.SUPABASE_URL}/functions/v1/updates`, {
+      method: "POST", headers: { "Content-Type": "application/json", apikey: CUE_CONFIG.SUPABASE_PUBLISHABLE_KEY },
+      body: JSON.stringify({ action: on ? "resubscribe" : "unsubscribe", u, t }),
+    });
+    const a = await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}` }));
+    if (!a.ok) throw new Error(a.error);
+    msg.className = "";
+    msg.textContent = a.on ? "Done: update emails are back on. Thanks for staying in touch." : "Done: you won't get emails about Cue Coach updates any more.";
+    btn.textContent = a.on ? "Turn them off again" : "Turn them back on";
+    btn.className = a.on ? "" : "primary";
+    btn.onclick = () => set(!a.on);
+    btn.hidden = false; sub.hidden = false;
+  } catch (e) {
+    msg.className = "err";
+    msg.textContent = e.message || "That didn't work. Try again, or sign in at cue-coach.com/app and use the menu under your name.";
+  }
+  btn.disabled = false;
+}
+if (!u || !t) { msg.className = "err"; msg.textContent = "This link is missing its details. Sign in at cue-coach.com/app and use the menu under your name instead."; }
+else {
+  msg.textContent = "Turn off emails about Cue Coach updates?";
+  btn.textContent = "Turn off update emails"; btn.className = "primary"; btn.onclick = () => set(false); btn.hidden = false;
+}
+</script>
+</body>
+</html>
