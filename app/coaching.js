@@ -346,7 +346,7 @@ async function drawCoachBoard() {
       <td>${lastDay ? shortDay(lastDay) : "not yet"}</td></tr>`, last: lastDay || "" };
   }).sort((x, y) => (x.last < y.last ? 1 : x.last > y.last ? -1 : 0)).map((r) => r.html).join("");
   $("coach-board").innerHTML = `<tr><th>Student</th><th>Drill</th><th title="practice sets in the last 7 days">Sets this week</th><th>Last</th><th>Best</th>` +
-    `<th title="average of the last 10 scored practice sets">Last 10 avg</th><th>Trend</th><th>Last practised</th></tr>${body}`;
+    `<th title="average of the last 10 scored practice sets">Last 10 avg</th><th>Trend</th><th>Last practiced</th></tr>${body}`;
 }
 
 function studentsMsg(text, bad) { $("students-msg").textContent = text || ""; $("students-msg").className = bad ? "err" : "msg"; }
@@ -466,7 +466,7 @@ function drawDrillList() {
         <div class="small">${[d.shot_type, d.scoring, `${d.shots} shots`, d.max_score ? `best ${d.max_score} a set` : ""].filter(Boolean).map(esc).join(" · ")}</div>
         ${d.description ? `<div>${esc(d.description)}</div>` : ""}
         <div class="small">${(d.key_metrics || []).length ? `Key metrics: ${d.key_metrics.map(metric).join(", ")}` : ""}${d.credit ? `${(d.key_metrics || []).length ? " · " : ""}From ${esc(d.credit)}` : ""}</div>
-        ${ASSIGNABLE.includes(d.scoring) ? "" : `<div class="small">Can't be assigned yet (${esc(d.scoring)} scoring); players can still practise it.</div>`}
+        ${ASSIGNABLE.includes(d.scoring) ? "" : `<div class="small">Can't be assigned yet (${esc(d.scoring)} scoring); players can still practice it.</div>`}
       </div></div>`;
   }).join("") : `<p class="small">No drills match.</p>`;
   $("drill-lib").querySelectorAll(".dlevels button").forEach((b) => (b.onclick = () => {
