@@ -120,6 +120,11 @@ details.month-fold[open] > summary::before { transform: rotate(90deg); }
 details.month-fold > summary .month { margin: 0; color: var(--fg); }
 details.month-fold > summary .small { color: var(--muted); }
 #fargo-all { margin-top: 12px; }
+#bench-now { grid-template-columns: repeat(3, 1fr); }
+@media (max-width: 560px) { #bench-now { grid-template-columns: repeat(2, 1fr); } }
+.bench-run { border-top: 1px solid var(--line); padding: 8px 0; } .bench-run table { margin-top: 8px; }
+.bench-run td:first-child, #bench-sets td:nth-child(2), #bench-sets th:nth-child(2) { text-align: left; }
+.bench-bar { width: 60%; } .bench-bar i { display: block; height: 10px; border-radius: 5px; background: var(--accent); }
 #fargo-chart-wrap { margin-top: 12px; }
 .entry { display: grid; grid-template-columns: 64px 1fr auto; gap: 14px; align-items: center; width: 100%; text-align: left;
   background: var(--panel); border: 1px solid transparent; border-radius: 12px; padding: 14px 16px; margin-bottom: 8px; cursor: pointer; }
@@ -348,6 +353,17 @@ details summary { cursor: pointer; color: var(--accent); }
           <button class="link" id="reset-cards" hidden>Reset to standard order</button>
         </div>
         <div class="card-box" id="log-cards" style="display:flex;flex-direction:column;gap:18px">
+        <!-- Benchmark and practice (2026-12-12, practice cloud plan step 4): the ladder, each set against the
+             target, the sets and the benchmarks. Drawn by practice.js. -->
+        <section class="panel" id="bench-panel" hidden>
+          <h2>Benchmark and practice</h2>
+          <div id="bench-head"></div>
+          <div class="cards" id="bench-now"></div>
+          <div class="legend" id="bench-legend"></div>
+          <div class="perday-chart" id="bench-chart-wrap"><canvas id="c-bench" role="img" aria-label="Each practice set's score against the target"></canvas></div>
+          <details id="bench-sets-all"><summary>Show all sets</summary><div class="table-wrap"><table id="bench-sets"></table></div></details>
+          <div id="bench-runs-wrap"><div class="label">Benchmarks</div><div id="bench-runs"></div></div>
+        </section>
         <!-- Scoreboard (2026-11-13, coaching plan step 4): drills on the Cue Coach list, from drill_sets. -->
         <section class="panel" id="scoreboard-panel" hidden>
           <h2>Scoreboard</h2>
@@ -739,6 +755,7 @@ details summary { cursor: pointer; color: var(--accent); }
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="practice.js" defer></script>
 <script src="drill_table.js" defer></script>
 <script src="dashboard.js" defer></script>
 <script src="feedback.js" defer></script>
@@ -1000,6 +1017,7 @@ async function loadPlayer() {
     loadReports();
     loadMyCoaching();
     loadFargo();
+    loadPractice();
     loadScoreboard();
     loadPayoff();
     if ($("team").hidden && $("overview").hidden && $("people").hidden && $("updates").hidden && $("students").hidden && $("leads").hidden && $("stock").hidden && $("dash").hidden && $("feedback").hidden && $("delete-account").hidden) show("who", "home");  // an admin page opened meanwhile stays open
@@ -1474,7 +1492,7 @@ async function loadDay(date) {
 // added later goes in after its neighbor in the standard order.
 const CARD_PAGES = {
   log: { key: "log_cards", local: "log-cards", box: "log-cards", scope: "log-view", arrange: "arrange-cards", reset: "reset-cards",
-         cards: ["scoreboard-panel", "progress-panel", "payoff-panel", "perday-panel", "calendar-panel", "practice-panel", "reports-panel", "fargo-panel"] },
+         cards: ["bench-panel", "scoreboard-panel", "progress-panel", "payoff-panel", "perday-panel", "calendar-panel", "practice-panel", "reports-panel", "fargo-panel"] },
   dash: { key: "dash_cards", local: "dash-cards-layout", box: "dash-card-box", scope: "dash", arrange: "dash-arrange", reset: "dash-reset",
           cards: ["dash-c-shots", "dash-c-players", "dash-c-quiet", "dash-c-drills", "dash-c-intents", "dash-c-heat", "dash-c-quality", "dash-c-phones", "dash-c-leads"] },
 };
