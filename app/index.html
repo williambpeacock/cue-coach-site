@@ -125,6 +125,21 @@ details.month-fold > summary .small { color: var(--muted); }
 .bench-run { border-top: 1px solid var(--line); padding: 8px 0; } .bench-run table { margin-top: 8px; }
 .bench-run td:first-child, #bench-sets td:nth-child(2), #bench-sets th:nth-child(2) { text-align: left; }
 .bench-bar { width: 60%; } .bench-bar i { display: block; height: 10px; border-radius: 5px; background: var(--accent); }
+/* The Benchmark report (2026-12-17). */
+.bench-open { margin-top: 6px; }
+#bench-report-body .score { font-size: 34px; font-weight: 700; }
+#bench-report-body .sec { border-top: 1px solid var(--line); padding: 12px 0 4px; }
+#bench-report-body .sec h3 { font-size: 16px; margin: 0 0 8px; }
+#bench-report-body .lbl { font-weight: 600; margin-top: 8px; }
+#bench-report-body table { width: 100%; }
+#bench-report-body td:first-child { text-align: left; }
+#bench-report-body .work td { color: var(--accent); font-weight: 600; }
+#bench-report-body .off td { color: var(--muted); }
+#bench-report-body .parts td { color: var(--muted); font-size: 12px; font-weight: normal; padding-top: 0; white-space: normal; }
+#bench-report-body td:first-child { white-space: normal; } #bench-report-body .bench-bar { width: 40%; }
+#bench-report-body .miss { color: var(--accent); } #bench-report-body .made { font-weight: 700; }
+.bench-dist td, .bench-dist th { text-align: center; width: 40px; }
+.bench-dist td:first-child, .bench-dist th:first-child { text-align: left; width: auto; }
 #fargo-chart-wrap { margin-top: 12px; }
 .entry { display: grid; grid-template-columns: 64px 1fr auto; gap: 14px; align-items: center; width: 100%; text-align: left;
   background: var(--panel); border: 1px solid transparent; border-radius: 12px; padding: 14px 16px; margin-bottom: 8px; cursor: pointer; }
@@ -450,6 +465,13 @@ details summary { cursor: pointer; color: var(--accent); }
     <div class="cards" id="day-cards"></div>
     <h2 style="font-size:16px;margin-top:6px">Strokes</h2>
     <div class="table-wrap"><table id="strokes"></table></div>
+  </section>
+
+  <!-- The Benchmark report (2026-12-17): the phone's report, drawn by practice.js from the benchmark_runs row. -->
+  <section class="panel" id="bench-report" hidden>
+    <div><button class="link" id="bench-report-back">← Training log</button></div>
+    <h2 id="bench-report-title">Benchmark report</h2>
+    <div id="bench-report-body"></div>
   </section>
 
   <!-- A Cue Coach Report (2026-11-09), from the private "reports" bucket, in a sandboxed frame. -->
@@ -782,9 +804,9 @@ const $ = (id) => document.getElementById(id);
 const TAB_OF = { home: "home-link", day: "home-link", students: "students-link", team: "team-link", overview: "team-link", people: "team-link", updates: "team-link", leads: "team-link", stock: "team-link", dash: "team-link" };
 let viewFrom = null;  // "coaches" or "team" while showing someone else's log from there
 const show = (...ids) => {
-  ["signin", "reset", "home", "day", "who", "team", "overview", "people", "updates", "students", "leads", "stock", "dash", "feedback", "report-view", "delete-account"].forEach((id) => ($(id).hidden = !ids.includes(id)));
+  ["signin", "reset", "home", "day", "who", "team", "overview", "people", "updates", "students", "leads", "stock", "dash", "feedback", "report-view", "bench-report", "delete-account"].forEach((id) => ($(id).hidden = !ids.includes(id)));
   // Someone else's log opened from Coaches Corner or Team keeps that tab lit, with a back link (2026-11-27).
-  const inLog = ids.some((id) => ["home", "day", "report-view"].includes(id));
+  const inLog = ids.some((id) => ["home", "day", "report-view", "bench-report"].includes(id));
   if (!inLog) viewFrom = null;
   const tab = inLog && viewFrom ? (viewFrom === "coaches" ? "students-link" : "team-link") : ids.map((id) => TAB_OF[id]).find(Boolean);
   $("view-bar").hidden = !(ids.includes("home") && viewFrom);

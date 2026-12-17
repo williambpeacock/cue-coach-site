@@ -75,7 +75,7 @@ async function practiceRows(id) {
     return data || [];
   };
   return Promise.all([
-    read("benchmark_runs", "started_at, finished_at, run_date, table_size_ft, total_score, max_score, scores"),
+    read("benchmark_runs", "started_at, finished_at, run_date, template_id, template_version, table_size_ft, total_score, max_score, shots, scores"),
     read("practice_sets", "started_at, set_date, fundamental, stage, kind, strokes, good, target_pct, passed")]);
 }
 
@@ -128,12 +128,15 @@ function drawPractice(runs, sets) {
       <td>${LADDER.pct(s.good, s.strokes)}%</td><td>${s.target_pct == null ? "–" : `${s.target_pct}%`}</td><td>${tag}</td></tr>`;
   }).join("");
   $("bench-runs-wrap").hidden = !runs.length;
-  $("bench-runs").innerHTML = runs.map((r) => {
+  shownRuns = runs;
+  $("bench-runs").innerHTML = runs.map((r, i) => {
     const fs = (r.scores?.fundamentals || []).filter((x) => x.ranked && x.score != null).sort((a, b) => a.score - b.score);
     return `<details class="bench-run"><summary><b>${longDate(r.run_date)}</b> · ${r.table_size_ft} ft table · <b>${r.total_score}</b> of ${r.max_score} points${r.scores?.work_on ? ` · work on ${esc(r.scores.work_on)}` : ""}</summary>
       ${fs.length ? `<table>${fs.map((x) => `<tr><td>${esc(x.name)}</td><td class="bench-bar"><i style="width:${Math.max(0, Math.min(100, Number(x.score)))}%"></i></td><td>${fmt(x.score, 0)}</td></tr>`).join("")}</table>
-      <div class="small">Stroke scores out of 100, lowest first, from ${fmt(r.scores.strokes, 0)} measured strokes. The whole report is in the app, on the Training page.</div>` : `<div class="small">No strokes were measured.</div>`}</details>`;
+      <div class="small">Stroke scores out of 100, lowest first, from ${fmt(r.scores.strokes, 0)} measured strokes.</div>` : `<div class="small">No strokes were measured.</div>`}
+      <div class="bench-open"><button class="link" data-run="${i}">Open the full report →</button></div></details>`;
   }).join("");
+  $("bench-runs").querySelectorAll("button[data-run]").forEach((b) => (b.onclick = () => openBenchReport(shownRuns[b.dataset.run])));
 }
 
 /** Each set since the benchmark, in percent, against the target. */
@@ -167,3 +170,119 @@ function drawPracticeChart(p, f) {
     },
   });
 }
+
+// ---- The Benchmark report (2026-12-17, Billy: "I would like to see the benchmark report on the website").
+// The phone's report, section for section: a copy of Cue Coach Android's BenchmarkReport.kt and
+// BenchmarkReportScreen.kt (iPhone: Benchmark.swift, BenchmarkViews.swift). Change those first, then here.
+// The shots' names come from benchmark.json, a copy of the app's app/src/main/assets/benchmark.json:
+// copy it again whenever the app's changes.
+let shownRuns = [], benchTemplate = null;
+async function benchmarkTemplate() {
+  benchTemplate ??= fetch("benchmark.json").then((r) => { if (!r.ok) throw new Error(`benchmark.json: HTTP ${r.status}`); return r.json(); });
+  return benchTemplate;
+}
+const BENCH = {
+  POINTS: { passFail: 1, zoneOnly: 1, potOnly: 1, potPlusZone: 2 },
+  DISTANCE_TYPES: ["stop", "cut"], STRAIGHT_POTS: ["stop", "follow", "draw"],
+  ZONE_WORDS: { short: "cue ball short", long: "cue ball long", rail: "cue ball hit a rail" },
+  /** Why a shot lost points, or null when it earned them all. */
+  missWords(seg, s) {
+    if (!s || (s.gate == null && s.pot == null && s.zone == null)) return "not marked";
+    if (s.points >= this.POINTS[seg.scoring]) return null;
+    const zone = this.ZONE_WORDS[s.zone] || "cue ball missed the zone";
+    return { passFail: "fail", zoneOnly: zone, potOnly: "ball missed", potPlusZone: s.pot === true ? `ball made, ${zone}` : "ball missed" }[seg.scoring] || "no points";
+  },
+  /** Each segment's points and misses, aim by distance, aim by angle: BenchmarkReport.of. */
+  report(t, shots) {
+    const segs = t.segments.map((seg, i) => ({ ...seg, order: i + 1, per: this.POINTS[seg.scoring] }));
+    const shot = (seg, k) => shots.find((s) => s.segment === seg.order && s.rung === k + 1);
+    const segments = segs.map((seg) => ({
+      seg, points: seg.rungs.reduce((a, _, k) => a + (shot(seg, k)?.points || 0), 0),
+      misses: seg.rungs.map((r, k) => [r, this.missWords(seg, shot(seg, k))]).filter(([, w]) => w).map(([r, w]) => `${r.label}: ${w}`),
+    }));
+    const distance = segs.filter((seg) => this.DISTANCE_TYPES.includes(seg.shot_type) && seg.scoring !== "passFail").map((seg) => {
+      const made = seg.rungs.map((_, k) => shot(seg, k)?.pot ?? null), miss = made.indexOf(false);
+      return { seg, made, firstMiss: miss < 0 ? null : miss + 1 };
+    });
+    const misses = distance.map((d) => d.firstMiss).filter((m) => m != null);
+    const potted = segs.filter((seg) => seg.scoring === "potOnly" || seg.scoring === "potPlusZone");
+    const rate = (degrees, list) => {
+      const marks = list.flatMap((seg) => seg.rungs.map((_, k) => shot(seg, k)?.pot ?? null));
+      return { degrees, made: marks.filter((m) => m === true).length, shots: marks.length };
+    };
+    const straight = potted.filter((seg) => this.STRAIGHT_POTS.includes(seg.shot_type) && (seg.cut_degrees ?? 0) === 0);
+    const cutAngles = [...new Set(potted.filter((seg) => seg.shot_type === "cut" && seg.cut_degrees != null).map((seg) => seg.cut_degrees))].sort((a, b) => a - b);
+    const angles = [...(straight.length ? [rate(0, straight)] : []), ...cutAngles.map((d) => rate(d, potted.filter((seg) => seg.shot_type === "cut" && seg.cut_degrees === d)))];
+    return { segments, distance, workStartsAt: misses.length ? Math.min(...misses) : null, angles };
+  },
+  /** The fundamentals ranked for work: lowest first, ties in order, unscored last, Aim (not ranked) at the end. */
+  ranking(fs) {
+    const ranked = fs.filter((f) => f.ranked);
+    return [...ranked.filter((f) => f.score != null).sort((a, b) => a.score - b.score), ...ranked.filter((f) => f.score == null), ...fs.filter((f) => !f.ranked)];
+  },
+};
+
+async function openBenchReport(run) {
+  let t;
+  try { t = await benchmarkTemplate(); } catch (e) { benchTemplate = null; return status(`Couldn't open the report: ${e.message}`, true); }
+  const sec = (title, body) => `<div class="sec"><h3>${esc(title)}</h3>${body}</div>`;
+  const small = (text) => `<div class="small">${text}</div>`;
+  const bar = (pct, color) => `<td class="bench-bar"><i style="width:${Math.max(0, Math.min(100, pct))}%${color ? `;background:${color}` : ""}"></i></td>`;
+  const sc = run.scores || {}, out = [];
+  out.push(`<div class="score">${run.total_score} / ${run.max_score}</div>`,
+    small(`${esc(longDate(run.run_date))} · ${run.table_size_ft} ft table · ${esc(t.name)}`));
+  if (run.template_version != null && run.template_version !== t.version)
+    out.push(`<div class="small" style="color:var(--accent)">Shot on benchmark version ${run.template_version}; the shots are named as in version ${t.version}.</div>`);
+
+  // What to work on and why, then the fundamentals (the sensor's part).
+  const e = sc.explain;
+  if (e) {
+    const key = LADDER.forWorkOn(sc), f = key && LADDER.fundamentals[key], pct = key ? sc.starts?.[key] : null;
+    let body = `<div class="lbl">What we saw</div><div>${esc(e.saw)}</div>`;
+    if (e.good) body += `<div class="lbl">What good looks like</div><div>${esc(e.good)}</div>`;
+    if (e.why) body += `<div class="lbl">Why it matters</div><div>${esc(e.why)}</div>`;
+    if (f && pct != null) {
+      const target = LADDER.target(pct);
+      body += `<div class="lbl">Your practice target</div><div>${target}% ${f.good}: ${LADDER.needed(target, 15)} of 15 strokes. You were at ${pct}% in this benchmark; the target is halfway from there to 100.</div>`;
+    }
+    out.push(sec(e.title, body));
+  } else out.push(sec("Your fundamentals", small("No stroke numbers yet: the scores need the sensor's strokes.")));
+  if (sc.work_on && sc.fundamentals?.length) {
+    const rows = BENCH.ranking(sc.fundamentals).map((f) => {
+      const cls = f.name === sc.work_on ? "work" : !f.ranked ? "off" : "";
+      return `<tr class="${cls}"><td>${esc(f.name)}${f.ranked ? "" : " (not ranked)"}</td>${bar(f.score ?? 0, cls === "off" ? "var(--muted)" : cls ? "" : "var(--fg)")}<td>${f.score ?? "–"}</td></tr>
+        <tr class="parts"><td colspan="3">${(f.parts || []).map((p) => `${esc(p.name)} ${p.score ?? "–"} (${esc(p.detail)})`).join(" · ")}</td></tr>`;
+    }).join("");
+    out.push(sec("Your fundamentals, lowest first", `<table>${rows}</table>` +
+      small(`Each fundamental counts as its lowest score. Aim is shown but not ranked: it improves with the other practice. Scores from ${sc.strokes} strokes.`)));
+  }
+
+  // The player's marks: by segment, aim by distance, aim by angle.
+  const shots = Array.isArray(run.shots) ? run.shots : [];
+  if (!shots.length) out.push(sec("By segment", small("This benchmark's shot marks aren't in the account.")));
+  else {
+    const r = BENCH.report(t, shots);
+    out.push(sec("By segment", `<table>${r.segments.map((s) => `<tr><td>${esc(s.seg.name)}</td><td>${s.points} / ${s.seg.per * s.seg.rungs.length}</td></tr>` +
+      (s.misses.length ? `<tr class="parts"><td colspan="2">${esc(s.misses.join(" · "))}</td></tr>` : "")).join("")}</table>`));
+    if (r.distance.length) {
+      const cols = Math.max(...r.distance.map((d) => d.made.length)), n = [...Array(cols).keys()];
+      const where = r.workStartsAt && r.distance.filter((d) => d.firstMiss === r.workStartsAt).map((d) => d.seg.name.replace(/ ladder$/, "")).join(" and ");
+      out.push(sec("Aim by distance", small("Each position is farther from the object ball than the one before. ✓ ball made, ✗ missed.") +
+        `<table class="bench-dist"><tr><th></th>${n.map((k) => `<th class="small">${k + 1}</th>`).join("")}</tr>` +
+        r.distance.map((d) => `<tr><td>${esc(d.seg.name.replace(/ ladder$/, ""))}</td>${n.map((k) => {
+          const m = d.made[k];
+          return m === true ? `<td class="made">✓</td>` : m === false ? `<td class="miss">✗</td>` : `<td class="small">–</td>`;
+        }).join("")}</tr>`).join("") + `</table>` +
+        `<div class="lbl">${r.workStartsAt ? `Work starts here: position ${r.workStartsAt} (${esc(where)}).` : "Every ball made at every distance."}</div>`));
+    }
+    if (r.angles.length) out.push(sec("Aim by angle", `<table>${r.angles.map((a) => {
+      const pct = a.shots ? Math.round((100 * a.made) / a.shots) : 0;
+      return `<tr><td>${a.degrees === 0 ? "Straight in" : `${a.degrees}° cut`}</td>${bar(pct)}<td>${a.made} of ${a.shots}${a.shots ? ` · ${pct}%` : ""}</td></tr>`;
+    }).join("")}</table>` + small("Straight in: the stop, follow and draw ladders' balls.")));
+  }
+  $("bench-report-title").textContent = `Benchmark report · ${shortDate(run.run_date)}`;
+  $("bench-report-body").innerHTML = out.join("");
+  show("who", "bench-report");
+  window.scrollTo(0, 0);
+}
+$("bench-report-back").onclick = () => show("who", "home");
