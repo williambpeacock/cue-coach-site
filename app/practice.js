@@ -76,7 +76,7 @@ async function practiceRows(id) {
   };
   return Promise.all([
     read("benchmark_runs", "started_at, finished_at, run_date, template_id, template_version, table_size_ft, total_score, max_score, shots, scores"),
-    read("practice_sets", "started_at, set_date, fundamental, stage, kind, strokes, good, target_pct, passed")]);
+    read("practice_sets", "started_at, set_date, fundamental, stage, kind, strokes, good, target_pct, passed, pots")]);
 }
 
 async function loadPractice() {
@@ -122,11 +122,11 @@ function drawPractice(runs, sets) {
   const newest = [...sets].sort((a, b) => LADDER.at(b.started_at) - LADDER.at(a.started_at));
   $("bench-sets-all").hidden = !newest.length;
   $("bench-sets-all").querySelector("summary").textContent = newest.length === 1 ? "Show the set" : `Show all ${newest.length} sets`;
-  $("bench-sets").innerHTML = `<tr><th>Date</th><th>Practice</th><th>Stage</th><th>Good</th><th></th><th title="the target when the set was shot">Target</th><th></th></tr>` + newest.map((s) => {
+  $("bench-sets").innerHTML = `<tr><th>Date</th><th>Practice</th><th>Stage</th><th>Good</th><th></th><th title="the target when the set was shot">Target</th><th title="balls made, as marked on the phone (since Dec 17)">Balls</th><th></th></tr>` + newest.map((s) => {
     const what = LADDER.fundamentals[s.fundamental];
     const tag = s.kind === "test" ? `<span class="tag ${s.passed ? "passed" : ""}">Test ${s.passed ? "passed" : "not passed"}</span>` : "";
     return `<tr><td>${shortDate(s.set_date)}</td><td>${esc(what?.title || s.fundamental)}</td><td>${s.stage}</td><td>${s.good} of ${s.strokes}</td>
-      <td>${LADDER.pct(s.good, s.strokes)}%</td><td>${s.target_pct == null ? "–" : `${s.target_pct}%`}</td><td>${tag}</td></tr>`;
+      <td>${LADDER.pct(s.good, s.strokes)}%</td><td>${s.target_pct == null ? "–" : `${s.target_pct}%`}</td><td>${ballsWords(s.pots)}</td><td>${tag}</td></tr>`;
   }).join("");
   $("bench-runs-wrap").hidden = !runs.length;
   shownRuns = runs;
@@ -325,3 +325,11 @@ async function openBenchReport(run) {
   window.scrollTo(0, 0);
 }
 $("bench-report-back").onclick = () => show("who", "home");
+
+// A set's balls (practice_sets.pots, 2026-12-17): "12 of 15 made", with the misses' sides on hover; "–" on older sets.
+function ballsWords(pots) {
+  const marked = (pots || []).filter((p) => p);
+  if (!marked.length) return "–";
+  const made = marked.filter((p) => p === "made").length, left = marked.filter((p) => p === "miss_left").length;
+  return `<span title="missed left ${left}, missed right ${marked.length - made - left}">${made} of ${marked.length}</span>`;
+}
