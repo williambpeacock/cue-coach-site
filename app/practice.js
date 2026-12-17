@@ -117,6 +117,7 @@ function drawPractice(runs, sets) {
       last ? card("Last set", `${LADDER.pct(last.good, last.strokes)}%`, `${last.good} of ${last.strokes} · ${shortDate(last.set_date)}`) : "",
     ].join("");
   }
+  $("bench-plan").innerHTML = planHtml(p, f, workOn, own);
   drawPracticeChart(p, f);
   const newest = [...sets].sort((a, b) => LADDER.at(b.started_at) - LADDER.at(a.started_at));
   $("bench-sets-all").hidden = !newest.length;
@@ -137,6 +138,44 @@ function drawPractice(runs, sets) {
       <div class="bench-open"><button class="link" data-run="${i}">Open the full report →</button></div></details>`;
   }).join("");
   $("bench-runs").querySelectorAll("button[data-run]").forEach((b) => (b.onclick = () => openBenchReport(shownRuns[b.dataset.run])));
+}
+
+/**
+ * The training plan (2026-12-17, Billy: "make it so people can see their training plan on the website"):
+ * the three stages, which are done, and the next step in plain words. From LADDER.path, the same rules as
+ * the phones; nothing new is worked out here.
+ */
+function planHtml(p, f, workOn, own) {
+  const your = own ? "Your" : "Their";
+  if (!f) return workOn
+    ? `<div class="lbl">${your} training plan</div><div class="next">Work on ${esc(workOn)}.</div>
+       <div class="small">Practice for it isn't in the app yet, so for now a coach sets the drills for it.</div>`
+    : "";
+  const steps = LADDER.stages.map((name, i) => {
+    const n = i + 1, cls = p.finished || n < p.stage ? "done" : n === p.stage ? "now" : "";
+    return `<li class="${cls}">${cls === "done" ? "✓ " : ""}${n}. ${esc(name)}</li>`;
+  }).join("");
+  const per = p.stage === 1 ? 15 : 10, sets = (k) => `${k} practice set${k === 1 ? "" : "s"}`;
+  const pass = p.target == null ? "" : ` To pass: ${LADDER.needed(p.target, per)} of ${per} strokes ${f.good} (${p.target}%).`;
+  const stageName = `stage ${p.stage}, ${LADDER.stages[p.stage - 1]}`, them = own ? "you" : "them";
+  const up = p.stage < LADDER.stages.length ? `moves ${them} up to stage ${p.stage + 1}` : `finishes all three stages`;
+  let next, then = "";
+  if (p.finished) next = `All three stages passed. Next: re-take the Benchmark Test to see what to work on next.`;
+  else if (p.next === "start") next = `Next: a first set of ${per} strokes. It sets ${own ? "your" : "their"} target.`;
+  else if (p.next === "practice") {
+    const left = LADDER.PRACTICE_PER_TEST - Math.min(p.practice, LADDER.PRACTICE_PER_TEST);
+    next = `Next: ${sets(left)} of ${per} strokes on ${stageName}, then a test.`;
+    const held = p.passes ? ` Test passed on ${shortDate(p.lastPass)}: one more, on another day, ${up}.` : "";
+    then = `${LADDER.PRACTICE_PER_TEST} practice sets before each test.${held}${pass}`;
+  } else {
+    next = `Next: a test on ${stageName}, ${per} strokes.`;
+    then = (p.passes
+      ? `${own ? "You" : "They"} passed one on ${shortDate(p.lastPass)}; one more, on another day, ${up}.`
+      : `Two passed tests in a row, on different days: that ${up}.`) + pass;
+  }
+  return `<div class="lbl">${your} training plan: ${esc(f.title)}</div><ol>${steps}</ol>
+    <div class="next">${next}</div>${then ? `<div class="small">${then}</div>` : ""}
+    ${p.finished ? "" : `<div class="small">${own ? "Shoot" : "They shoot"} the sets in the app, on the Training page.</div>`}`;
 }
 
 /** Each set since the benchmark, in percent, against the target. */

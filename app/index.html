@@ -125,6 +125,15 @@ details.month-fold > summary .small { color: var(--muted); }
 .bench-run { border-top: 1px solid var(--line); padding: 8px 0; } .bench-run table { margin-top: 8px; }
 .bench-run td:first-child, #bench-sets td:nth-child(2), #bench-sets th:nth-child(2) { text-align: left; }
 .bench-bar { width: 60%; } .bench-bar i { display: block; height: 10px; border-radius: 5px; background: var(--accent); }
+/* The training plan (2026-12-17). */
+#bench-plan { margin: 10px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+#bench-plan:empty { display: none; }
+#bench-plan .lbl { font-weight: 600; margin-bottom: 6px; }
+#bench-plan ol { margin: 0 0 8px; padding-left: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px 4px; align-items: center; }
+#bench-plan li { color: var(--muted); }
+#bench-plan li.done { color: var(--fg); } #bench-plan li.now { color: var(--accent); font-weight: 700; }
+#bench-plan li + li::before { content: "→"; color: var(--muted); margin-right: 4px; font-weight: normal; }
+#bench-plan .next { font-weight: 600; }
 /* The Benchmark report (2026-12-17). */
 .bench-open { margin-top: 6px; }
 #bench-report-body .score { font-size: 34px; font-weight: 700; }
@@ -373,6 +382,7 @@ details summary { cursor: pointer; color: var(--accent); }
         <section class="panel" id="bench-panel" hidden>
           <h2>Benchmark and practice</h2>
           <div id="bench-head"></div>
+          <div id="bench-plan"></div>
           <div class="cards" id="bench-now"></div>
           <div class="legend" id="bench-legend"></div>
           <div class="perday-chart" id="bench-chart-wrap"><canvas id="c-bench" role="img" aria-label="Each practice set's score against the target"></canvas></div>
