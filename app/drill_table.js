@@ -90,18 +90,23 @@ function tableSvg(d, opts = {}) {
   }
   // Each ball's cue ball zone (export_drills.ball_zones): a band across the table, numbered on the
   // left, or on the right with "R" when it is reached off the foot rail.
+  // A box zone ([x from, x to, y from, y to], Eckert Part 5, 2026-12-09) is numbered inside: before a
+  // rail high in the box, after it ("R") low. One ball shot again and again gets no number.
   const zoned = balls.filter(b => Array.isArray(b.zone));
+  const spots = new Set(balls.map(b => b.at.join(" "))).size;
   zoned.forEach(b => {
-    const k = balls.indexOf(b) + 1, left = !b.rail;
-    const [x1, y1] = at([Math.max(b.zone[0], b.zone[1]), 0]), [x2, y2] = at([Math.min(b.zone[0], b.zone[1]), WID]);
+    const k = balls.indexOf(b) + 1, left = !b.rail, box = b.zone.length === 4;
+    const [ya, yb] = box ? [Math.min(b.zone[2], b.zone[3]), Math.max(b.zone[2], b.zone[3])] : [0, WID];
+    const [x1, y1] = at([Math.max(b.zone[0], b.zone[1]), ya]), [x2, y2] = at([Math.min(b.zone[0], b.zone[1]), yb]);
     s.push(`<rect x="${x1}" y="${y1}" width="${x2 - x1}" height="${y2 - y1}" fill="var(--orange)" fill-opacity="${k % 2 ? .2 : .1}" stroke="var(--orange)" stroke-opacity=".7" stroke-width=".015"${b.rail ? ' stroke-dasharray=".06 .04"' : ""}/>`);
-    const ty = (y1 + y2) / 2 + 0.05, tx = left ? RAIL / 2 : across - RAIL / 2;
+    const ty = (box ? y1 + (y2 - y1) * (b.rail ? .7 : .3) : (y1 + y2) / 2) + 0.05;
+    const tx = box ? (x1 + x2) / 2 : left ? RAIL / 2 : across - RAIL / 2;
     s.push(`<text x="${tx}" y="${ty}" font-size=".16" text-anchor="middle" fill="#f0f0f0">${k}${b.rail ? "R" : ""}</text>`);
   });
   balls.forEach((b, i) => {
     const [cx, cy] = at(b.at);
     s.push(`<circle cx="${cx}" cy="${cy}" r="${BALL}" fill="var(--orange)"/>`);
-    if (zoned.length || d.numbered) s.push(`<text x="${cx}" y="${cy - BALL - .05}" font-size=".14" text-anchor="middle" fill="#f0f0f0">${i + 1}</text>`);
+    if (spots > 1 && (zoned.length || d.numbered)) s.push(`<text x="${cx}" y="${cy - BALL - .05}" font-size=".14" text-anchor="middle" fill="#f0f0f0">${i + 1}</text>`);
   });
   if (ok(d.object_ball)) { const [cx, cy] = at(d.object_ball); s.push(`<circle cx="${cx}" cy="${cy}" r="${BALL}" fill="var(--orange)"/>`); }
   if (ok(d.cue_ball)) { const [cx, cy] = at(d.cue_ball); s.push(`<circle cx="${cx}" cy="${cy}" r="${BALL}" fill="#f0f0f0"/>`); }
