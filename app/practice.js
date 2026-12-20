@@ -76,7 +76,7 @@ async function practiceRows(id) {
   };
   return Promise.all([
     read("benchmark_runs", "started_at, finished_at, run_date, template_id, template_version, table_size_ft, total_score, max_score, shots, scores"),
-    read("practice_sets", "started_at, set_date, fundamental, stage, kind, strokes, good, target_pct, passed, pots")]);
+    read("practice_sets", "started_at, set_date, fundamental, stage, kind, strokes, good, target_pct, passed, pots, cue_balls")]);
 }
 
 async function loadPractice() {
@@ -126,7 +126,7 @@ function drawPractice(runs, sets) {
     const what = LADDER.fundamentals[s.fundamental];
     const tag = s.kind === "test" ? `<span class="tag ${s.passed ? "passed" : ""}">Test ${s.passed ? "passed" : "not passed"}</span>` : "";
     return `<tr><td>${shortDate(s.set_date)}</td><td>${esc(what?.title || s.fundamental)}</td><td>${s.stage}</td><td>${s.good} of ${s.strokes}</td>
-      <td>${LADDER.pct(s.good, s.strokes)}%</td><td>${s.target_pct == null ? "–" : `${s.target_pct}%`}</td><td>${ballsWords(s.pots)}</td><td>${tag}</td></tr>`;
+      <td>${LADDER.pct(s.good, s.strokes)}%</td><td>${s.target_pct == null ? "–" : `${s.target_pct}%`}</td><td>${ballsWords(s)}</td><td>${tag}</td></tr>`;
   }).join("");
   $("bench-runs-wrap").hidden = !runs.length;
   shownRuns = runs;
@@ -327,9 +327,17 @@ async function openBenchReport(run) {
 $("bench-report-back").onclick = () => show("who", "home");
 
 // A set's balls (practice_sets.pots, 2026-12-17): "12 of 15 made", with the misses' sides on hover; "–" on older sets.
-function ballsWords(pots) {
+// A stage whose drill has a cue ball result adds it (cue_balls, 2026-12-20): "9 of 10 · followed in 5 of 9 (1 not marked)",
+// out of the balls made, as on the phones (Focus.kt, Practice.swift). Not marked is never counted as a no.
+// The words are the drill list's "Result 2 label" for the stage's drill; stage 3 is D07 Mighty X Follow.
+const CUE_BALL_WORDS = { 3: "followed in" };
+function ballsWords({ pots, cue_balls, stage }) {
   const marked = (pots || []).filter((p) => p);
   if (!marked.length) return "–";
   const made = marked.filter((p) => p === "made").length, left = marked.filter((p) => p === "miss_left").length;
-  return `<span title="missed left ${left}, missed right ${marked.length - made - left}">${made} of ${marked.length}</span>`;
+  const balls = `<span title="missed left ${left}, missed right ${marked.length - made - left}">${made} of ${marked.length}</span>`;
+  const answers = pots.map((p, i) => (p === "made" ? cue_balls?.[i] : null)).filter((c) => c);
+  if (!answers.length) return balls;
+  const open = made - answers.length;
+  return `${balls} · ${CUE_BALL_WORDS[stage] || "cue ball"} ${answers.filter((c) => c === "yes").length} of ${made}${open ? ` (${open} not marked)` : ""}`;
 }
