@@ -614,12 +614,21 @@ function openStudentLog(p) {
   viewFrom = "coaches"; show("who", "home"); showTab("log"); loadPlayer();
 }
 
+// The drills by skill (Billy, 2026-12-19; docs/plans/drill_groups_plan.md): the same groups as the phones
+// (DrillCatalog on Android and iPhone). Any other shot type goes under "Other".
+const DRILL_GROUPS = [["Straight stroke", ["Center ball"]], ["Stop", ["Stop", "Stun"]], ["Follow", ["Follow", "Stun follow"]],
+  ["Draw", ["Draw", "Stun draw"]], ["Potting", ["Cut"]], ["Banks", ["Bank"]]];
+const drillGroup = (d) => (DRILL_GROUPS.find(([, types]) => types.includes(d.shot_type)) || ["Other"])[0];
+
 function openAssign({ p, a }) {
   const box = $("assign-box"), name = nameOf(studentsState.people, p.id);
   const choices = drillList.filter((d) => d.active && ASSIGNABLE.includes(d.scoring)).sort((x, y) => x.drill_id.localeCompare(y.drill_id) || x.level - y.level);
   box.innerHTML = `<b>${a ? "New drill" : "Assign a drill"} for ${esc(name)}</b>
     <div class="row">
-      <label style="flex:1 1 260px">Drill and level <select id="as-drill">${choices.map((d, i) => `<option value="${i}">${esc(d.drill_id)} · ${esc(d.name)} · level ${d.level} (${esc(d.scoring)}, ${d.shots} shots)</option>`).join("")}</select></label>
+      <label style="flex:1 1 260px">Drill and level <select id="as-drill">${[...DRILL_GROUPS.map(([g]) => g), "Other"].map((g) => {
+        const options = choices.map((d, i) => drillGroup(d) === g ? `<option value="${i}">${esc(d.drill_id)} · ${esc(d.name)} · level ${d.level} (${esc(d.scoring)}, ${d.shots} shots)</option>` : "").join("");
+        return options && `<optgroup label="${g}">${options}</optgroup>`;
+      }).join("")}</select></label>
       <label>Sets per test <input id="as-sets" type="number" min="1" max="10" value="3" style="width:90px"></label>
     </div>
     ${a ? `<label style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="as-passed"> Mark ${drillText(a)} as passed (otherwise it's closed)</label>` : ""}
