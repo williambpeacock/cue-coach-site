@@ -1,7 +1,9 @@
 // A drill's table, drawn from its spec (the drills table's spec column, as drills.json).
 // Copied from Drill Manager (Cue Coach Android tools/drill_manager.html, tableSvg), which draws
 // like the phones' DrillTable.kt / DrillListView.swift; change them together (2026-11-27).
-// Colours come from CSS: --rail, --felt, --pocket, --orange.
+// Drill Manager has its own copy: the ghost balls, the close-up and the band numbers' place (2026-12-20)
+// are not in it yet (docs/handoffs/2026-12-20_web_to_drills_table_drawing.md).
+// Colors come from CSS: --rail, --felt, --pocket, --orange.
 (() => {
 const DT_BALL_DIAMONDS = 0.18;  // one ball in diamonds (9 ft table)
 const num = (v) => typeof v === "number" && isFinite(v);
@@ -99,7 +101,9 @@ function tableSvg(d, opts = {}) {
     const [ya, yb] = box ? [Math.min(b.zone[2], b.zone[3]), Math.max(b.zone[2], b.zone[3])] : [0, WID];
     const [x1, y1] = at([Math.max(b.zone[0], b.zone[1]), ya]), [x2, y2] = at([Math.min(b.zone[0], b.zone[1]), yb]);
     s.push(`<rect x="${x1}" y="${y1}" width="${x2 - x1}" height="${y2 - y1}" fill="var(--orange)" fill-opacity="${k % 2 ? .2 : .1}" stroke="var(--orange)" stroke-opacity=".7" stroke-width=".015"${b.rail ? ' stroke-dasharray=".06 .04"' : ""}/>`);
-    const ty = (box ? y1 + (y2 - y1) * (b.rail ? .7 : .3) : (y1 + y2) / 2) + 0.05;
+    // A band centered on a diamond line has its number moved up, off the diamond mark or the side pocket (2026-12-20).
+    const mid = (b.zone[0] + b.zone[1]) / 2, off = !box && Math.abs(mid - Math.round(mid)) < .15 ? .4 : 0;
+    const ty = (box ? y1 + (y2 - y1) * (b.rail ? .7 : .3) : (y1 + y2) / 2 - off) + 0.05;
     const tx = box ? (x1 + x2) / 2 : left ? RAIL / 2 : across - RAIL / 2;
     s.push(`<text x="${tx}" y="${ty}" font-size=".16" text-anchor="middle" fill="#f0f0f0">${k}${b.rail ? "R" : ""}</text>`);
   });
@@ -110,7 +114,7 @@ function tableSvg(d, opts = {}) {
   });
   if (ok(d.object_ball)) { const [cx, cy] = at(d.object_ball); s.push(`<circle cx="${cx}" cy="${cy}" r="${BALL}" fill="var(--orange)"/>`); }
   if (ok(d.cue_ball)) { const [cx, cy] = at(d.cue_ball); s.push(`<circle cx="${cx}" cy="${cy}" r="${BALL}" fill="#f0f0f0"/>`); }
-  s.push(`</svg>`);
+  s.push(zoneBalls(d), `</svg>`);
   return s.join("");
 }
 // The contact spot (export_drills.contact): one ball width behind the object ball on its line to the pocket.
@@ -122,5 +126,27 @@ function ghost(d) {
   const u = [dx / n, dy / n], bd = DT_BALL_DIAMONDS;
   return {spot: [d.object_ball[0] - bd * u[0], d.object_ball[1] - bd * u[1]], u};
 }
-window.drillTableSvg = tableSvg;
+// ---- Round zones (docs/drill_zones.md, "How a round zone is drawn"; approved by Billy 2026-12-20).
+/** N of a "within N balls" zone (1/2, 1, 2 or 3), or null: no round zone, or an older one of another size. */
+function roundZone(d) {
+  if (!ok(d.zone) || num(d.near_radius) || !num(d.zone_radius)) return null;
+  return [0.5, 1, 2, 3].find((n) => Math.abs(d.zone_radius / DT_BALL_DIAMONDS - 0.5 - n) < 0.06) ?? null;
+}
+/** The thin edge, the ghost balls at true size (the last one brighter: it touches the edge) and the dot on the spot. */
+function zoneBalls(d) {
+  const n = roundZone(d);
+  if (n === null) return "";
+  const cx = RAIL + d.zone[1], cy = RAIL + LEN - d.zone[0], bd = DT_BALL_DIAMONDS;
+  const away = ok(d.object_ball) && d.object_ball[1] < d.zone[1] ? 1 : -1;  // within 1/2 ball: the side away from the object ball
+  const xs = n === 0.5 ? [0, away * bd / 2] : Array.from({ length: n + 1 }, (_, i) => i * bd);
+  return `<circle cx="${cx}" cy="${cy}" r="${d.zone_radius}" fill="none" stroke="var(--orange)" stroke-width=".025"/>` +
+    xs.map((x, i) => `<circle cx="${cx + x}" cy="${cy}" r="${bd / 2 - .006}" fill="#fff" fill-opacity="${i === xs.length - 1 ? .75 : .15}" stroke="#fff" stroke-width=".014"/>`).join("") +
+    `<circle cx="${cx}" cy="${cy}" r=".022" fill="#111"/>`;
+}
+/** The same table zoomed in on its round zone, 1.7 diamonds across. */
+function zoneSvg(d) {
+  const w = 1.7;
+  return tableSvg(d).replace(/viewBox="[^"]*"/, `viewBox="${RAIL + d.zone[1] - w / 2} ${RAIL + LEN - d.zone[0] - w / 2} ${w} ${w}"`);
+}
+Object.assign(window, { drillTableSvg: tableSvg, drillZoneSvg: zoneSvg, drillZoneBalls: zoneBalls, drillRoundZone: roundZone });
 })();

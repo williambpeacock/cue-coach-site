@@ -223,16 +223,38 @@ details.month-fold > summary .small { color: var(--muted); }
 .scards > .empty { grid-column: 1 / -1; }
 .needs-badge { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 4px; border-radius: 9px; background: var(--accent); color: #111; font-size: 12px; font-weight: 700; line-height: 18px; text-align: center; }
 #coach-board td, #coach-board th { text-align: left; white-space: normal; vertical-align: top; }
-.dcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
-.dcard { display: flex; gap: 14px; background: var(--panel-2); border-radius: 12px; padding: 12px; min-width: 0;
-  --rail: #41454d; --felt: #2e4a42; --pocket: #0e0f11; --orange: var(--accent); }
-.dcard .dtable { flex: 0 0 96px; }
-.dcard .dtable svg { display: block; width: 96px; height: auto; }
+.dcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 12px; margin: 12px 0 18px; }
+.dcard { display: flex; gap: 14px; background: var(--panel-2); border-radius: 12px; padding: 12px; min-width: 0; }
+.dcard, .def { --rail: #41454d; --felt: #2e4a42; --pocket: #0e0f11; --orange: var(--accent); }
+.dcard .dtable { flex: 0 0 112px; }
+.dcard .dtable svg { display: block; width: 112px; height: auto; }
 .dcard .dinfo { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 14px; }
 .dcard .sname { font-family: var(--display); font-weight: 500; font-size: 17px; }
 .dlevels { display: flex; flex-wrap: wrap; gap: 6px; }
 .dlevels button { font: inherit; font-size: 12px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: none; color: var(--muted); cursor: pointer; }
 .dlevels button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+/* The Drills page (2026-12-20): skills, the zone's close-up, the definitions. */
+.dgroups { display: flex; flex-wrap: wrap; gap: 6px; }
+.dgroups button { font-size: 13px; padding: 5px 12px; border-radius: 999px; background: none; color: var(--muted); cursor: pointer; }
+.dgroups button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.dgroups i { font-style: normal; opacity: .7; }
+.skill { display: flex; align-items: baseline; gap: 10px; margin-top: 14px; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+.dclose { margin-top: 8px; text-align: center; } .dclose svg { border-radius: 8px; margin-bottom: 3px; }
+.dcut { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.dinfo button.link { font-size: 13px; text-align: left; } .dinfo .small button.link { font-size: 12px; }
+#drills-defs h2 { margin-top: 24px; } #drills-defs h2:first-child { margin-top: 4px; } #drills-defs p { margin: 8px 0 12px; }
+.defs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; margin: 10px 0 12px; }
+.def { background: var(--panel-2); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.def .dname { font-family: var(--display); font-weight: 500; font-size: 17px; }
+.def svg { border-radius: 8px; width: 100%; max-height: 210px; background: var(--felt); }
+.dwords { display: grid; grid-template-columns: minmax(170px, 230px) 1fr; gap: 18px; align-items: start; margin-top: 10px; }
+.dwords svg { height: auto; max-height: none; background: none; }
+.dwords dl { margin: 0; } .dwords dt { font-weight: 600; } .dwords dd { margin: 0 0 8px; color: var(--muted); }
+.dnum { display: inline-block; width: 20px; height: 20px; line-height: 20px; text-align: center; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-size: 12px; margin-right: 6px; }
+@media (max-width: 520px) {
+  .dwords { grid-template-columns: 1fr; } .dwords svg { max-width: 220px; margin: 0 auto; }
+  .apptabs { gap: 2px; } .apptabs button { font-size: 13px; padding: 6px; }  /* an admin's four tabs on one line */
+}
 ul.ov { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; }
 .cc-bar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .assign { border: 1px solid var(--accent); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
@@ -301,6 +323,7 @@ details summary { cursor: pointer; color: var(--accent); }
       <select id="player" hidden aria-label="Player"></select>
       <nav class="apptabs" aria-label="Pages">
         <button id="home-link">My Training Log</button>
+        <button id="drills-link">Drills</button>
         <button id="students-link" hidden>Coaches Corner</button>
         <button id="team-link" hidden>Team</button>
       </nav>
@@ -555,6 +578,20 @@ details summary { cursor: pointer; color: var(--accent); }
     <div class="table-wrap"><table id="people-table"></table></div>
   </section>
 
+  <!-- Drills (2026-12-20): every drill by skill, and the definitions; everyone with a login. Drawn by drills.js. -->
+  <section class="panel" id="drills" hidden>
+    <div class="tabs" role="tablist">
+      <button id="drills-tab-list" role="tab" aria-selected="true">Drill list</button>
+      <button id="drills-tab-defs" role="tab" aria-selected="false">Definitions</button>
+    </div>
+    <div id="drills-list">
+      <div class="filters"><input type="search" id="dl-search" placeholder="Search drills" aria-label="Search drills"></div>
+      <div class="dgroups" id="dl-groups"></div>
+      <div id="drill-lib"></div>
+    </div>
+    <div id="drills-defs" hidden></div>
+  </section>
+
   <!-- Coaching (2026-11-13, plan step 3): a coach's students and invites; admins see every coach's. -->
   <section class="panel" id="students" hidden>
     <div hidden><button class="link" id="students-back">← Training log</button></div>
@@ -570,15 +607,8 @@ details summary { cursor: pointer; color: var(--accent); }
       <p class="small">Each student's practice on their current drill, most recently practiced first.</p>
       <div class="table-wrap"><table id="coach-board"></table></div>
     </div>
-    <!-- Drill list (Billy, 2026-11-27: "Coaches corner needs to see a list of drills"): every drill on the
-         Cue Coach list with its table, from the drills table (drawn by drill_table.js, as Drill Manager). -->
-    <div id="drill-lib-panel" hidden>
-      <div class="cc-bar" style="margin-top:12px"><h2 id="drill-lib-head">Drill list</h2>
-        <input type="search" id="dl-search" placeholder="Search drills" aria-label="Search drills">
-        <select id="dl-type" aria-label="Shot type"><option value="">All shot types</option></select></div>
-      <p class="small">Every drill on the Cue Coach list. Pick a level to see its layout; assign one from a student's card.</p>
-      <div class="dcards" id="drill-lib"></div>
-    </div>
+    <!-- The drill list moved to its own page, for everyone (Billy, 2026-12-20). -->
+    <p class="small">Looking for the drills? They have their own page now: <button class="link" id="cc-drills">Drills →</button></p>
     <h2 style="margin-top:12px">Invites</h2>
     <div class="table-wrap"><table id="invites-table"></table></div>
     <!-- Invite a student at the bottom (Billy, 2026-11-27). -->
@@ -787,12 +817,14 @@ details summary { cursor: pointer; color: var(--accent); }
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<!-- ?v= makes browsers fetch a changed file at once instead of mixing an old copy with this page: move the date when the file changes. -->
 <script src="practice.js" defer></script>
-<script src="drill_table.js" defer></script>
+<script src="drill_table.js?v=20261220" defer></script>
 <script src="dashboard.js" defer></script>
 <script src="feedback.js" defer></script>
 <script src="updates.js" defer></script>
-<script src="coaching.js" defer></script>
+<script src="coaching.js?v=20261220" defer></script>
+<script src="drills.js?v=20261220" defer></script>
 <script src="people.js" defer></script>
 <script src="leads.js" defer></script>
 <script src="inventory.js" defer></script>
@@ -811,21 +843,21 @@ const MPH = 2.237;
 const mock = new URLSearchParams(location.search).has("mock");
 const $ = (id) => document.getElementById(id);
 // Which tab each page belongs to (2026-11-25): lit in the tab row.
-const TAB_OF = { home: "home-link", day: "home-link", students: "students-link", team: "team-link", overview: "team-link", people: "team-link", updates: "team-link", leads: "team-link", stock: "team-link", dash: "team-link" };
+const TAB_OF = { home: "home-link", day: "home-link", drills: "drills-link", students: "students-link", team: "team-link", overview: "team-link", people: "team-link", updates: "team-link", leads: "team-link", stock: "team-link", dash: "team-link" };
 let viewFrom = null;  // "coaches" or "team" while showing someone else's log from there
 const show = (...ids) => {
-  ["signin", "reset", "home", "day", "who", "team", "overview", "people", "updates", "students", "leads", "stock", "dash", "feedback", "report-view", "bench-report", "delete-account"].forEach((id) => ($(id).hidden = !ids.includes(id)));
+  ["signin", "reset", "home", "day", "who", "drills", "team", "overview", "people", "updates", "students", "leads", "stock", "dash", "feedback", "report-view", "bench-report", "delete-account"].forEach((id) => ($(id).hidden = !ids.includes(id)));
   // Someone else's log opened from Coaches Corner or Team keeps that tab lit, with a back link (2026-11-27).
   const inLog = ids.some((id) => ["home", "day", "report-view", "bench-report"].includes(id));
   if (!inLog) viewFrom = null;
   const tab = inLog && viewFrom ? (viewFrom === "coaches" ? "students-link" : "team-link") : ids.map((id) => TAB_OF[id]).find(Boolean);
   $("view-bar").hidden = !(ids.includes("home") && viewFrom);
   $("view-back").textContent = viewFrom === "team" ? "← Team" : "← Coaches Corner";
-  ["home-link", "students-link", "team-link"].forEach((t) => (t === tab ? $(t).setAttribute("aria-current", "page") : $(t).removeAttribute("aria-current")));
+  ["home-link", "drills-link", "students-link", "team-link"].forEach((t) => (t === tab ? $(t).setAttribute("aria-current", "page") : $(t).removeAttribute("aria-current")));
   $("player").classList.toggle("off", tab !== "home-link");  // the player picker belongs to the training log
   if ($("acct-menu")) closeAcct();
 };
-// Page addresses (2026-11-25): #log, #progress, #coaches, #team, #team/leads, #team/inventory,
+// Page addresses (2026-11-25): #log, #progress, #drills, #drills/definitions, #coaches, #team, #team/leads, #team/inventory,
 // #team/dashboard, #team/people, #team/updates, #feedback. Bookmarks and Back work; route() opens the page.
 let routing = false;
 function setAddr(h) {
@@ -937,6 +969,7 @@ function route(hash) {
       playerCode = v[2]; $("player").value = playerCode; viewFrom = v[1] === "coaches" ? "coaches" : "team";
       show("who", "home"); showTab(v[3] ? "progress" : "log"); return void loadPlayer();
     }
+    if (r === "drills" || r === "drills/definitions") return void loadDrills(r === "drills" ? "list" : "defs");
     if (r === "team" && team) return void loadTeam();
     if (r === "team/leads" && team) return void loadLeads();
     if (r === "team/inventory" && team) return void loadStock();
@@ -1052,7 +1085,7 @@ async function loadPlayer() {
     loadPractice();
     loadScoreboard();
     loadPayoff();
-    if ($("team").hidden && $("overview").hidden && $("people").hidden && $("updates").hidden && $("students").hidden && $("leads").hidden && $("stock").hidden && $("dash").hidden && $("feedback").hidden && $("delete-account").hidden) show("who", "home");  // an admin page opened meanwhile stays open
+    if ($("drills").hidden && $("team").hidden && $("overview").hidden && $("people").hidden && $("updates").hidden && $("students").hidden && $("leads").hidden && $("stock").hidden && $("dash").hidden && $("feedback").hidden && $("delete-account").hidden) show("who", "home");  // an admin page opened meanwhile stays open
     status(sessions.length ? "" : "No sessions yet: record a shot with the app.");
   } catch (e) { status(e.message, true); }
 }

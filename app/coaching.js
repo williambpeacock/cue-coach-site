@@ -266,7 +266,6 @@ async function loadStudents(note) {
     studentsState = await fetchCoaching();
     drawStudents(admin);
     drawCoachBoard();
-    drawDrillList();
     status("");
     if (note) studentsMsg(note);
   } catch (e) { status(`Students: ${e.message}`, true); }
@@ -432,46 +431,6 @@ function openTestFromLink(testId) {
   if (!card || !a || a.status !== "active") return studentsMsg("That test's drill has ended; see the student's History.", true);
   card.after($("review-box"));
   openReview({ p: studentsState.people.find((x) => x.id === t.student_id) || { id: t.student_id }, a });
-}
-
-// ---- Drill list on Coaches Corner (2026-11-27): the newest active version of each drill and level.
-const dlLevel = {};  // drill_id -> level shown
-function drawDrillList() {
-  const latest = new Map();
-  for (const d of drillList.filter((x) => x.active)) {
-    const k = `${d.drill_id}|${d.level}`;
-    if (!latest.has(k) || latest.get(k).version < d.version) latest.set(k, d);
-  }
-  const byDrill = new Map();
-  [...latest.values()].sort((a, b) => a.drill_id.localeCompare(b.drill_id) || a.level - b.level)
-    .forEach((d) => { if (!byDrill.has(d.drill_id)) byDrill.set(d.drill_id, []); byDrill.get(d.drill_id).push(d); });
-  $("drill-lib-panel").hidden = !byDrill.size;
-  const types = [...new Set([...latest.values()].map((d) => d.shot_type).filter(Boolean))].sort();
-  const keepType = $("dl-type").value;
-  $("dl-type").innerHTML = `<option value="">All shot types</option>` + types.map((t) => `<option>${esc(t)}</option>`).join("");
-  $("dl-type").value = types.includes(keepType) ? keepType : "";
-  const q = $("dl-search").value.trim().toLowerCase(), type = $("dl-type").value;
-  const shown = [...byDrill.entries()].filter(([, levels]) => (!type || levels.some((d) => d.shot_type === type)) &&
-    (!q || levels.some((d) => [d.drill_id, d.name, d.shot_type, d.scoring, d.description, d.credit, (d.key_metrics || []).join(" ")].join(" ").toLowerCase().includes(q))));
-  $("drill-lib-head").textContent = `Drill list · ${byDrill.size} drills`;
-  const metric = (m) => esc(String(m).replace(/_/g, " "));
-  $("drill-lib").innerHTML = shown.length ? shown.map(([id, levels]) => {
-    const d = levels.find((x) => x.level === dlLevel[id]) || levels[0];
-    const spec = { ...(d.spec || {}), pocket: d.spec?.pocket ?? d.pocket, shot_type: d.shot_type };
-    return `<div class="dcard" data-drill="${esc(id)}">
-      <div class="dtable">${window.drillTableSvg ? window.drillTableSvg(spec) : ""}</div>
-      <div class="dinfo">
-        <div><span class="small">${esc(id)}</span> <span class="sname">${esc(d.name)}</span></div>
-        ${levels.length > 1 ? `<div class="dlevels">${levels.map((x) => `<button data-level="${x.level}" aria-pressed="${x.level === d.level}">Level ${x.level}</button>`).join("")}</div>` : `<div class="small">Level ${d.level}</div>`}
-        <div class="small">${[d.shot_type, d.scoring, `${d.shots} shots`, d.max_score ? `best ${d.max_score} a set` : ""].filter(Boolean).map(esc).join(" · ")}</div>
-        ${d.description ? `<div>${esc(d.description)}</div>` : ""}
-        <div class="small">${(d.key_metrics || []).length ? `Key metrics: ${d.key_metrics.map(metric).join(", ")}` : ""}${d.credit ? `${(d.key_metrics || []).length ? " · " : ""}From ${esc(d.credit)}` : ""}</div>
-        ${ASSIGNABLE.includes(d.scoring) ? "" : `<div class="small">Can't be assigned yet (${esc(d.scoring)} scoring); players can still practice it.</div>`}
-      </div></div>`;
-  }).join("") : `<p class="small">No drills match.</p>`;
-  $("drill-lib").querySelectorAll(".dlevels button").forEach((b) => (b.onclick = () => {
-    dlLevel[b.closest(".dcard").dataset.drill] = Number(b.dataset.level); drawDrillList();
-  }));
 }
 
 // ---- Coach-only undo and the history on each card (Billy, 2026-11-27: Koby misunderstood his
@@ -669,8 +628,6 @@ $("coach-invite-form").onsubmit = async (e) => {
 };
 $("students-link").onclick = () => loadStudents();
 $("ov-link").onclick = () => loadOverview();
-$("dl-search").oninput = () => drawDrillList();
-$("dl-type").onchange = () => drawDrillList();
 $("ov-back").onclick = () => loadTeam();
 $("cc-coach").onchange = () => { $("assign-box").hidden = true; $("review-box").hidden = true; drawStudents(true); drawCoachBoard(); };
 $("view-back").onclick = () => (viewFrom === "team" ? loadTeam() : loadStudents());
