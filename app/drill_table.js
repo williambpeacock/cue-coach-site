@@ -1,8 +1,7 @@
 // A drill's table, drawn from its spec (the drills table's spec column, as drills.json).
 // Copied from Drill Manager (Cue Coach Android tools/drill_manager.html, tableSvg), which draws
 // like the phones' DrillTable.kt / DrillListView.swift; change them together (2026-11-27).
-// Drill Manager has its own copy: the ghost balls, the close-up and the band numbers' place (2026-12-20)
-// are not in it yet (docs/handoffs/2026-12-20_web_to_drills_table_drawing.md).
+// Drill Manager has its own copy, the same but for the close-ups, which only the web has (2026-12-22).
 // Colors come from CSS: --rail, --felt, --pocket, --orange.
 (() => {
 const DT_BALL_DIAMONDS = 0.18;  // one ball in diamonds (9 ft table)
@@ -34,6 +33,7 @@ function tableSvg(d, opts = {}) {
   }
   Object.values(POCKETS).forEach(p => { const [cx, cy] = at(p); s.push(`<circle cx="${cx}" cy="${cy}" r="${POCKET}" fill="var(--pocket)"/>`); });
   if (pocket) { const [cx, cy] = at(pocket); s.push(`<circle cx="${cx}" cy="${cy}" r="${POCKET * 1.35}" fill="none" stroke="var(--orange)" stroke-width=".06"/>`); }
+  s.push(positionLines(d));
   if (ok(d.zone)) {
     const [cx, cy] = at(d.zone);
     if (num(d.near_radius)) {
@@ -107,15 +107,58 @@ function tableSvg(d, opts = {}) {
     const tx = box ? (x1 + x2) / 2 : left ? RAIL / 2 : across - RAIL / 2;
     s.push(`<text x="${tx}" y="${ty}" font-size=".16" text-anchor="middle" fill="#f0f0f0">${k}${b.rail ? "R" : ""}</text>`);
   });
+  // Next to shadow balls a ball is drawn at true size, so they touch as they will on the table.
+  const gap = (d.gap_balls || []).filter(ok), real = DT_BALL_DIAMONDS / 2;
+  gap.forEach((p) => s.push(shadowBall(p, "#f0f0f0")));
   balls.forEach((b, i) => {
     const [cx, cy] = at(b.at);
-    s.push(`<circle cx="${cx}" cy="${cy}" r="${BALL}" fill="var(--orange)"/>`);
+    s.push(`<circle cx="${cx}" cy="${cy}" r="${gap.length ? real : BALL}" fill="var(--orange)"/>`);
     if (spots > 1 && (zoned.length || d.numbered)) s.push(`<text x="${cx}" y="${cy - BALL - .05}" font-size=".14" text-anchor="middle" fill="#f0f0f0">${i + 1}</text>`);
   });
-  if (ok(d.object_ball)) { const [cx, cy] = at(d.object_ball); s.push(`<circle cx="${cx}" cy="${cy}" r="${BALL}" fill="var(--orange)"/>`); }
-  if (ok(d.cue_ball)) { const [cx, cy] = at(d.cue_ball); s.push(`<circle cx="${cx}" cy="${cy}" r="${BALL}" fill="#f0f0f0"/>`); }
+  for (const [p, spot, color] of [[d.object_ball, d.object_ball_spot, "var(--orange)"], [d.cue_ball, d.cue_ball_spot, "#f0f0f0"]]) {
+    if (!ok(p)) continue;
+    const [cx, cy] = at(p);
+    s.push(spacing(p, spot, color), `<circle cx="${cx}" cy="${cy}" r="${ok(spot) || gap.length ? real : BALL}" fill="${color}"/>`);
+  }
   s.push(zoneBalls(d), `</svg>`);
   return s.join("");
+}
+// ---- Placing balls (docs/drill_standard.md; copied from Drill Manager, 2026-12-22).
+function onTable(p) { return [RAIL + p[1], RAIL + LEN - p[0]]; }
+/** Dotted lines along each full or half diamond line a ball sits on; for a ball set off a spot, through the spot. */
+function positionLines(d) {
+  const on = v => Math.abs(v * 2 - Math.round(v * 2)) < 1e-6, xs = new Set(), ys = new Set();
+  for (const [p, spot] of [[d.cue_ball, d.cue_ball_spot], [d.object_ball, d.object_ball_spot]]) {
+    if (!ok(p)) continue;
+    const [x, y] = ok(spot) ? [on(p[0]) ? p[0] : spot[0], on(p[1]) ? p[1] : spot[1]] : p;
+    if (on(x) && x > 0 && x < LEN) xs.add(x);
+    if (on(y) && y > 0 && y < WID) ys.add(y);
+  }
+  const line = (a, b) => {
+    const [x1, y1] = onTable(a), [x2, y2] = onTable(b);
+    return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#f0f0f0" stroke-opacity=".45" stroke-width=".02" stroke-dasharray=".04 .06"/>`;
+  };
+  return [...xs].map(x => line([x, 0], [x, WID])).join("") + [...ys].map(y => line([0, y], [LEN, y])).join("");
+}
+function shadowBall(p, color) {
+  const [cx, cy] = onTable(p);
+  return `<circle cx="${cx}" cy="${cy}" r="${DT_BALL_DIAMONDS / 2 - .006}" fill="${color}" fill-opacity=".25" stroke="${color}" stroke-opacity=".9" stroke-width=".014"/>`;
+}
+/** A ball set off a spot by whole balls: a dot on the spot and the shadow balls between, the last touching the ball. */
+function spacing(p, spot, color) {
+  if (!ok(spot)) return "";
+  const w = DT_BALL_DIAMONDS, dx = p[0] - spot[0], dy = p[1] - spot[1], far = Math.hypot(dx, dy), n = Math.round(far / w - .5);
+  const balls = n >= 1 && n <= 3 ? Array.from({length: n}, (_, k) => shadowBall([spot[0] + dx / far * (k + .5) * w, spot[1] + dy / far * (k + .5) * w], color)) : [];
+  const [cx, cy] = onTable(spot);
+  return balls.join("") + `<circle cx="${cx}" cy="${cy}" r=".045" fill="#111"/><circle cx="${cx}" cy="${cy}" r=".03" fill="#fff"/>`;
+}
+/** The table zoomed in on each ball set off a spot or rail, 1.7 diamonds across: [["Object ball", svg], ...]. */
+function spacingSvgs(d) {
+  const w = 1.7, inside = (v, size) => Math.min(Math.max(v - w / 2, 0), size - w);
+  return [["Object ball", d.object_ball, d.object_ball_spot], ["Cue ball", d.cue_ball, d.cue_ball_spot]].filter(([, p, spot]) => ok(p) && ok(spot)).map(([name, p, spot]) => {
+    const [cx, cy] = onTable([(p[0] + spot[0]) / 2, (p[1] + spot[1]) / 2]);
+    return [name, tableSvg(d).replace(/viewBox="[^"]*"/, `viewBox="${inside(cx, WID + 2 * RAIL)} ${inside(cy, LEN + 2 * RAIL)} ${w} ${w}"`)];
+  });
 }
 // The contact spot (export_drills.contact): one ball width behind the object ball on its line to the pocket.
 function ghost(d) {
@@ -148,5 +191,5 @@ function zoneSvg(d) {
   const w = 1.7;
   return tableSvg(d).replace(/viewBox="[^"]*"/, `viewBox="${RAIL + d.zone[1] - w / 2} ${RAIL + LEN - d.zone[0] - w / 2} ${w} ${w}"`);
 }
-Object.assign(window, { drillTableSvg: tableSvg, drillZoneSvg: zoneSvg, drillZoneBalls: zoneBalls, drillRoundZone: roundZone });
+Object.assign(window, { drillTableSvg: tableSvg, drillZoneSvg: zoneSvg, drillSpacingSvgs: spacingSvgs, drillZoneBalls: zoneBalls, drillRoundZone: roundZone });
 })();

@@ -3,7 +3,7 @@
 // the drill list by skill (#drills; it was on Coaches Corner from 2026-11-27) and the definitions (#drills/definitions).
 // The zone rules are docs/drill_zones.md: change them there first, then the words here.
 // Uses index.html's $, esc, me, show, setAddr, status; coaching.js's ctable, DRILL_GROUPS, drillGroup, ASSIGNABLE;
-// drill_table.js's drillTableSvg, drillZoneSvg, drillZoneBalls, drillRoundZone.
+// drill_table.js's drillTableSvg, drillZoneSvg, drillSpacingSvgs, drillZoneBalls, drillRoundZone.
 let libDrills = [];      // the newest active version of each drill and level
 let libGroup = "All";
 const libLevel = {};     // drill_id -> level shown
@@ -58,7 +58,7 @@ function drillCard(levels) {
   const zone = drillRoundZone(spec), long = (d.description || "").length > 170, open = libOpen.has(id);
   const metrics = (d.key_metrics || []).map((m) => esc(String(m).replace(/_/g, " "))).join(", ");
   return `<div class="dcard" data-drill="${esc(id)}">
-    <div class="dtable">${drillTableSvg(spec)}${zone ? `<div class="dclose">${drillZoneSvg(spec)}<div class="small">The zone, close up</div></div>` : ""}</div>
+    <div class="dtable">${drillTableSvg(spec)}${zone ? `<div class="dclose">${drillZoneSvg(spec)}<div class="small">The zone, close up</div></div>` : ""}${drillSpacingSvgs(spec).map(([name, svg]) => `<div class="dclose">${svg}<div class="small">${name}, close up</div></div>`).join("")}</div>
     <div class="dinfo">
       <div><span class="small">${esc(id)}</span> <span class="sname">${esc(d.name)}</span>${d.spec?.admin_only ? ` <span class="tag">admins only</span>` : ""}</div>
       ${levels.length > 1 ? `<div class="dlevels">${levels.map((x) => `<button data-level="${x.level}" aria-pressed="${x === d}">Level ${x.level}</button>`).join("")}</div>` : `<div class="small">Level ${d.level}</div>`}
