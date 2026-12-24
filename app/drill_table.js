@@ -34,7 +34,10 @@ function tableSvg(d, opts = {}) {
   Object.values(POCKETS).forEach(p => { const [cx, cy] = at(p); s.push(`<circle cx="${cx}" cy="${cy}" r="${POCKET}" fill="var(--pocket)"/>`); });
   if (pocket) { const [cx, cy] = at(pocket); s.push(`<circle cx="${cx}" cy="${cy}" r="${POCKET * 1.35}" fill="none" stroke="var(--orange)" stroke-width=".06"/>`); }
   s.push(positionLines(d));
-  if (ok(d.zone)) {
+  if (boxZone(d)) {  // its circle is only for older apps
+    const [a, b, c, e] = d.zone_box, [x1, y1] = at([b, c]), [x2, y2] = at([a, e]);
+    s.push(`<rect x="${x1}" y="${y1}" width="${x2 - x1}" height="${y2 - y1}" fill="var(--orange)" fill-opacity=".3" stroke="var(--orange)" stroke-width=".03"/>`);
+  } else if (ok(d.zone)) {
     const [cx, cy] = at(d.zone);
     if (num(d.near_radius)) {
       s.push(`<circle cx="${cx}" cy="${cy}" r="${d.near_radius}" fill="#f0f0f0" fill-opacity=".08"/>`);
@@ -169,10 +172,12 @@ function ghost(d) {
   const u = [dx / n, dy / n], bd = DT_BALL_DIAMONDS;
   return {spot: [d.object_ball[0] - bd * u[0], d.object_ball[1] - bd * u[1]], u};
 }
+/** A drill's own box zone (export_drills.zone_box, D05 levels 3 and 4): [x from, x to, y from, y to]. The ball's center decides. */
+function boxZone(d) { return Array.isArray(d.zone_box) && d.zone_box.length === 4; }
 // ---- Round zones (docs/drill_zones.md, "How a round zone is drawn"; approved by Billy 2026-12-20).
 /** N of a "within N balls" zone (1/2, 1, 2 or 3), or null: no round zone, or an older one of another size. */
 function roundZone(d) {
-  if (!ok(d.zone) || num(d.near_radius) || !num(d.zone_radius)) return null;
+  if (boxZone(d) || !ok(d.zone) || num(d.near_radius) || !num(d.zone_radius)) return null;
   return [0.5, 1, 2, 3].find((n) => Math.abs(d.zone_radius / DT_BALL_DIAMONDS - 0.5 - n) < 0.06) ?? null;
 }
 /** The thin edge, the ghost balls at true size (the last one brighter: it touches the edge) and the dot on the spot. */
