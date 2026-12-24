@@ -328,19 +328,20 @@ async function drawCoachBoard() {
     }
   } catch (e) { $("coach-board").innerHTML = `<tr><td class="err small">Couldn't load the scoreboard: ${esc(e.message)}</td></tr>`; return; }
   const weekAgo = isoDay(new Date(Date.now() - 6 * 864e5));
-  const score = (x, max) => (x == null ? "–" : `${fmt(x, 0)}<span class="small">/${max}</span>`);
+  const score = (x, max) => (x == null ? "–" : `${fmt(x, 0)}${outOf(max)}`);
   const body = list.map(({ p, a }) => {
     const mine = sets.filter((x) => x.player_code === p.player_code && x.list_drill_id === a.drill_id && x.list_level === a.drill_level)
       .sort((x, y) => (x.drill_date + String(x.set_no).padStart(4, "0") < y.drill_date + String(y.set_no).padStart(4, "0") ? -1 : 1));
     const prac = mine.filter((x) => !x.is_test), scored = prac.filter((x) => x.scored), values = scored.map((x) => Number(x.score));
-    const max = Number(mine[0]?.max_score) || drillOf(a)?.max_score || 1;
+    const highRun = scored.some((x) => x.scoring === "High run") || drillOf(a)?.scoring === "High run";  // no top score
+    const max = highRun ? null : Number(mine[0]?.max_score) || drillOf(a)?.max_score || 1;
     const lastDay = prac.length ? prac[prac.length - 1].drill_date : null;
     return { html: `<tr><td><b>${esc(nameOf(people, p.id))}</b> <span class="small">${esc(p.player_code)}</span></td>
       <td>${drillText(a)}</td>
       <td>${prac.filter((x) => x.drill_date >= weekAgo).length || "–"}</td>
       <td>${score(values[values.length - 1], max)}</td>
-      <td>${values.length ? score(Math.max(...values), max) : "–"}</td>
-      <td>${values.length ? `${fmt(mean(values.slice(-10)))}<span class="small">/${max}</span>` : "–"}</td>
+      <td>${values.length ? score(Math.max(...values), max) + (highRun ? ` <span class="small">high run</span>` : "") : "–"}</td>
+      <td>${values.length ? fmt(mean(values.slice(-10))) + outOf(max) : "–"}</td>
       <td>${boardTrend(values, max)}</td>
       <td>${lastDay ? shortDay(lastDay) : "not yet"}</td></tr>`, last: lastDay || "" };
   }).sort((x, y) => (x.last < y.last ? 1 : x.last > y.last ? -1 : 0)).map((r) => r.html).join("");

@@ -62,7 +62,7 @@ function drillCard(levels) {
     <div class="dinfo">
       <div><span class="small">${esc(id)}</span> <span class="sname">${esc(d.name)}</span>${d.spec?.admin_only ? ` <span class="tag">admins only</span>` : ""}</div>
       ${levels.length > 1 ? `<div class="dlevels">${levels.map((x) => `<button data-level="${x.level}" aria-pressed="${x === d}">Level ${x.level}</button>`).join("")}</div>` : `<div class="small">Level ${d.level}</div>`}
-      <div class="small">${[d.scoring, `${d.shots} shots`, d.max_score ? `best ${d.max_score} a set` : ""].filter(Boolean).map(esc).join(" · ")}</div>
+      <div class="small">${[d.scoring, d.scoring === "High run" ? `${d.shots} balls, no top score` : `${d.shots} shots`, d.max_score ? `best ${d.max_score} a set` : ""].filter(Boolean).map(esc).join(" · ")}</div>
       ${zone ? `<div class="small">Zone: within ${zoneWords(zone)} · <button class="link dzone">what's this?</button></div>` : ""}
       ${d.description ? `<div class="${long && !open ? "dcut" : ""}">${esc(d.description)}</div>` : ""}
       ${long ? `<button class="link dmore">${open ? "Show less" : "Show more"}</button>` : ""}
@@ -147,6 +147,7 @@ function drawDefinitions() {
     <div class="defs">
       ${card("", "Make/miss", "1 point for each ball made. With 10 shots, the best score is 10.")}
       ${card("", "Make + cue ball", "2 points a shot: 1 for making the ball, 1 more if the cue ball does what the drill asks. With 10 shots, the best score is 20.")}
+      ${card("", "High run", "Shoot until you miss. Your score is the balls you made in a row. A scratch ends the run, and that ball doesn't count. Made them all? Set the balls up again and keep shooting from where the cue ball is. There is no top score.")}
     </div>
     <h2>Placing the balls</h2>
     <div class="defs">
