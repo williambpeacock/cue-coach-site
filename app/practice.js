@@ -7,6 +7,9 @@
 // ---- The practice rules: a copy of the phone's (Cue Coach Android, Focus.kt). Change them there first,
 // then here; both are checked against the same examples, practice_rules_cases.json
 // (cloud/production/tests/practice_rules_test.ts here, PracticeRulesCasesTest.kt there).
+// Two sets of rules (2026-12-24, docs/plans/adaptive_training_plan.md, "The rules exactly"): the old ones
+// (three stages, 10 practice sets before a test) and adaptive training (four stages, levels, potting goals,
+// a test the stroke earns), which a set carries as rules 2. A player is on the old ones until a phone sends such a set.
 const LADDER = {
   PRACTICE_PER_TEST: 10, PASSES_TO_MOVE_UP: 2,
   stages: ["Focus drill", "D10 Center line 10-ball", "D07 Mighty X Follow"],
@@ -36,13 +39,21 @@ const LADDER = {
   },
   newest(runs) { return [...runs].sort((a, b) => this.at(b.finished_at) - this.at(a.finished_at)); },
 
-  /** Where the player stands on one fundamental's ladder, from their sets and benchmarks. stage 4: all three passed. */
-  path(allSets, runs, fundamental) {
+  /** 2 once any phone of the player's has sent a set under the new rules; until then 1. */
+  rulesFor(allSets) { return allSets.some((s) => s.rules === 2) ? 2 : 1; },
+
+  /** Where the player stands on one fundamental's path, from their sets and benchmarks, by the rules they are on. */
+  path(allSets, runs, fundamental, rules = this.rulesFor(allSets)) {
     const run = this.newest(runs).find((r) => r.scores?.starts?.[fundamental] != null);
     const since = run ? this.at(run.finished_at) : null;
-    let start = run ? run.scores.starts[fundamental] : null, stage = 1, practice = 0, passes = 0, lastPass = null;
     const sets = allSets.filter((s) => s.fundamental === fundamental && (since == null || this.at(s.started_at) >= since))
       .sort((a, b) => this.at(a.started_at) - this.at(b.started_at));
+    return rules === 2 ? this.adaptivePath(sets, run, fundamental) : this.oldPath(sets, run, fundamental);
+  },
+
+  /** The old rules. stage 4: all three passed. */
+  oldPath(sets, run, fundamental) {
+    let start = run ? run.scores.starts[fundamental] : null, stage = 1, practice = 0, passes = 0, lastPass = null;
     for (const s of sets) {
       const kind = run && s.kind === "start" ? "practice" : s.kind;
       if (kind === "start") { if (start == null) start = this.pct(s.good, s.strokes); }
@@ -58,7 +69,81 @@ const LADDER = {
     }
     const finished = stage > this.stages.length;
     const next = start == null ? "start" : finished ? null : practice < this.PRACTICE_PER_TEST ? "practice" : "test";
-    return { start, target: start == null ? null : this.target(start), stage, practice, passes, lastPass, next, finished, sets, fromBenchmark: !!run };
+    return { rules: 1, start, target: start == null ? null : this.target(start), stage, practice, passes, lastPass, next, finished, sets, fromBenchmark: !!run };
+  },
+
+  // ---- Adaptive training
+  SET_LENGTH: 10,
+  path4: [
+    { name: "D23 Focus drill", levels: 1, potting: false },
+    { name: "D10 Center line 10-ball", levels: 3, potting: true },
+    { name: "D07 Mighty X Follow", levels: 3, potting: true, cueBall: "followed in" },
+    { name: "D08 Mighty X Stop", levels: 3, potting: true, cueBall: "stopped dead" },
+  ],
+  /** The balls in a set, unmeasured strokes included. */
+  length: (s) => s.pots?.length || s.strokes,
+  /** The balls that count: made, and on a drill with a cue ball result also that result. Null when the set has no balls marked. */
+  balls(s) {
+    if (!s.pots?.length) return null;
+    return s.pots.filter((b, i) => b === "made" && (!this.path4[s.stage - 1]?.cueBall || s.cue_balls?.[i] === "yes")).length;
+  },
+  /** 30% more than the first set at the level, rounded up; at least 3, at most one short of every ball. */
+  pottingGoal: (made, n) => Math.min(n - 1, Math.max(3, Math.ceil((13 * made) / 10))),
+  strokeMet: (s, goal) => s.good * 100 >= goal * s.strokes,
+  /** A test: the stroke goal, and the potting goal where the drill has one. */
+  testPassed(s, goal, pottingGoal) { return this.strokeMet(s, goal) && (pottingGoal == null || this.balls(s) >= pottingGoal); },
+
+  /**
+   * Adaptive training. Potting moves the level, the stroke earns the stage test, two passes in a row move the
+   * player to the next stage. stage 5: the path is finished. strokesMet, ups and downs count sets in a row, and
+   * are 0 once they have done their work. moved: "up" or "down" when the last counted set changed the level.
+   */
+  adaptivePath(sets, run, fundamental) {
+    // The older sets give only the stage reached (all three passed: stage 4), and the start when there is no benchmark.
+    const first = sets.findIndex((s) => s.rules === 2);
+    const before = this.oldPath(first < 0 ? sets : sets.slice(0, first), run, fundamental);
+    let start = before.start, stage = before.stage, level = 1, goals = {}, strokesMet = 0, ups = 0, downs = 0;
+    let due = false, waiting = false, passes = 0, lastPass = null, moved = null;
+    const move = (by) => { level += by; ups = 0; downs = 0; waiting = false; moved = by > 0 ? "up" : "down"; };
+    for (const s of first < 0 ? [] : sets.slice(first)) {
+      if (s.rules !== 2) continue;                                     // an old phone's set after the first new one: history
+      const kind = run && s.kind === "start" ? "practice" : s.kind;
+      if (kind === "start") { if (start == null) start = this.pct(s.good, s.strokes); continue; }
+      if (s.stage !== stage || (s.level != null && s.level !== level) || (kind === "test") !== due) continue;
+      const drill = this.path4[stage - 1], goal = start == null ? null : this.target(start), n = this.length(s);
+      moved = null;
+      if (kind === "test") {
+        if (s.passed ?? this.testPassed(s, goal, drill.potting ? goals[level] : null)) {
+          if (passes === 0) { passes = 1; lastPass = s.set_date; continue; }
+          stage++; level = 1; goals = {}; ups = 0; downs = 0; waiting = false;
+        } else if (waiting) move(1);
+        due = false; passes = 0; lastPass = null; strokesMet = 0;
+        continue;
+      }
+      // Potting: up at 8 of 10 (7 of 8), down at 4 of 10 (3 of 8), two sets in a row; a perfect set moves up at once.
+      const made = drill.potting ? this.balls(s) : null;
+      let up = false, down = false;
+      if (made != null) {
+        goals[level] ??= this.pottingGoal(made, n);
+        ups = made >= Math.ceil((8 * n) / 10) ? ups + 1 : 0;
+        downs = made <= Math.floor((4 * n) / 10) ? downs + 1 : 0;
+        up = ups >= 2 || made === n; down = downs >= 2;
+        if (up || down) { ups = 0; downs = 0; }
+        up &&= level < drill.levels; down &&= level > 1;
+      }
+      // The stroke: a set with more than two unmeasured strokes says nothing.
+      if (goal != null && s.strokes >= n - 2) {
+        strokesMet = this.strokeMet(s, goal) ? strokesMet + 1 : 0;
+        if (strokesMet >= 2 || s.good === s.strokes) { due = true; strokesMet = 0; }
+      }
+      if (down) move(-1);
+      else if (up && due) waiting = true;                              // the test first, at the level just played
+      else if (up) move(1);
+    }
+    const finished = stage > this.path4.length;
+    const next = start == null ? "start" : finished ? null : due ? "test" : "practice";
+    return { rules: 2, start, target: start == null ? null : this.target(start), stage, level, pottingGoal: goals[level] ?? null, strokesMet, ups, downs,
+      passes, lastPass, waiting, moved, next, finished, sets, fromBenchmark: !!run };
   },
 };
 
@@ -76,7 +161,7 @@ async function practiceRows(id) {
   };
   return Promise.all([
     read("benchmark_runs", "started_at, finished_at, run_date, template_id, template_version, table_size_ft, total_score, max_score, shots, scores"),
-    read("practice_sets", "started_at, set_date, fundamental, stage, kind, strokes, good, target_pct, passed, pots, cue_balls")]);
+    read("practice_sets", "started_at, set_date, fundamental, stage, level, rules, kind, strokes, good, target_pct, potting_goal, passed, results, pots, cue_balls")]);
 }
 
 async function loadPractice() {
@@ -98,21 +183,38 @@ function practiceTest(p) {
   return [last && !last.passed ? "Last one not passed" : "None yet", `${last && !last.passed ? `${shortDate(last.set_date)} · ` : ""}2 in a row, on different days, to move up`];
 }
 
+/** The cards for a player on adaptive training: stage, level, both goals, the test. */
+function adaptiveCards(p) {
+  if (p.finished) return p.start == null ? "" : card("Stroke goal", `${p.target}%`, `${p.fromBenchmark ? "benchmark" : "started at"} ${p.start}%`);
+  const drill = LADDER.path4[p.stage - 1], n = LADDER.SET_LENGTH, last = p.sets.filter((s) => s.rules === 2 && s.kind === "test" && s.stage === p.stage).pop();
+  const test = p.passes ? ["1 of 2 passed", "1 more in a row moves on"] : p.next === "test" ? ["Next", "2 in a row to move on"]
+    : last && !last.passed ? ["Last one not passed", shortDate(last.set_date)] : ["Not yet", "the stroke goal brings it"];
+  return [
+    card("Stage", `${p.stage} of ${LADDER.path4.length}`, drill.name),
+    drill.levels > 1 ? card("Level", `${p.level} of ${drill.levels}`, p.waiting ? `level ${p.level + 1} earned` : "balls made move it") : "",
+    p.start == null ? "" : card("Stroke goal", `${p.target}%`, `${LADDER.needed(p.target, n)} of ${n} strokes · ${p.fromBenchmark ? "benchmark" : "started at"} ${p.start}%`),
+    drill.potting ? card("Potting goal", p.pottingGoal == null ? "Not set" : `${p.pottingGoal} of ${n}`, p.pottingGoal == null ? "the next set sets it" : `for the test, at level ${p.level}`) : "",
+    card("Test", ...test),
+  ].join("");
+}
+
+let shownRules = 1;  // the rules the shown player is on, for the Benchmark report's goal
 function drawPractice(runs, sets) {
+  shownRules = LADDER.rulesFor(sets);
   const key = LADDER.current(sets, runs), f = LADDER.fundamentals[key], own = playerCode === me?.player_code;
   const p = f && LADDER.path(sets, runs, key), workOn = runs[0]?.scores?.work_on;
   $("bench-now").hidden = !p;
   if (!f) $("bench-head").textContent = workOn ? `Work on: ${workOn}. Its practice isn't in the app yet.` : "The last benchmark has no strokes to pick a practice from.";
-  else if (p.finished) $("bench-head").innerHTML = `<b>${f.title}</b>: all three stages passed ✓ ${own ? "Re-take" : "Time to re-take"} the Benchmark to see what to work on next.`;
+  else if (p.finished) $("bench-head").innerHTML = `<b>${f.title}</b>: all ${shownRules === 2 ? "four" : "three"} stages passed ✓ ${own ? "Re-take" : "Time to re-take"} the Benchmark to see what to work on next.`;
   else $("bench-head").innerHTML = `Practicing <b>${f.title}</b>: ${f.measure}.`;
   if (p) {
     const good = p.sets.reduce((a, s) => a + s.good, 0), all = p.sets.reduce((a, s) => a + s.strokes, 0), last = p.sets[p.sets.length - 1];
     const [test, testSub] = practiceTest(p), per = p.stage === 1 ? 15 : 10;
-    $("bench-now").innerHTML = [
+    $("bench-now").innerHTML = [...(p.rules === 2 ? [adaptiveCards(p)] : [
       p.finished ? "" : card("Stage", `${p.stage} of ${LADDER.stages.length}`, LADDER.stages[p.stage - 1]),
       p.finished ? "" : card("Practice sets", `${Math.min(p.practice, LADDER.PRACTICE_PER_TEST)} of ${LADDER.PRACTICE_PER_TEST}`, p.next === "test" ? "test next" : "before the next test"),
       p.finished ? "" : card("Test", test, testSub),
-      p.start == null ? "" : card("Target", `${p.target}%`, `${p.finished ? "" : `${LADDER.needed(p.target, per)} of ${per} strokes · `}${p.fromBenchmark ? "benchmark" : "started at"} ${p.start}%`),
+      p.start == null ? "" : card("Target", `${p.target}%`, `${p.finished ? "" : `${LADDER.needed(p.target, per)} of ${per} strokes · `}${p.fromBenchmark ? "benchmark" : "started at"} ${p.start}%`)]),
       all ? card(p.fromBenchmark ? "Since the benchmark" : "So far", `${LADDER.pct(good, all)}% ${f.good}`, `${good} of ${all} strokes, ${p.sets.length} set${p.sets.length === 1 ? "" : "s"}`) : "",
       last ? card("Last set", `${LADDER.pct(last.good, last.strokes)}%`, `${last.good} of ${last.strokes} · ${shortDate(last.set_date)}`) : "",
     ].join("");
@@ -125,8 +227,8 @@ function drawPractice(runs, sets) {
   $("bench-sets").innerHTML = `<tr><th>Date</th><th>Practice</th><th>Stage</th><th>Good</th><th></th><th title="the target when the set was shot">Target</th><th title="balls made, as marked on the phone (since Dec 17)">Balls</th><th></th></tr>` + newest.map((s) => {
     const what = LADDER.fundamentals[s.fundamental];
     const tag = s.kind === "test" ? `<span class="tag ${s.passed ? "passed" : ""}">Test ${s.passed ? "passed" : "not passed"}</span>` : "";
-    return `<tr><td>${shortDate(s.set_date)}</td><td>${esc(what?.title || s.fundamental)}</td><td>${s.stage}</td><td>${s.good} of ${s.strokes}</td>
-      <td>${LADDER.pct(s.good, s.strokes)}%</td><td>${s.target_pct == null ? "–" : `${s.target_pct}%`}</td><td>${ballsWords(s)}</td><td>${tag}</td></tr>`;
+    return `<tr><td>${shortDate(s.set_date)}</td><td>${esc(what?.title || s.fundamental)}</td><td>${s.stage}${s.level && LADDER.path4[s.stage - 1]?.levels > 1 ? ` · level ${s.level}` : ""}</td><td>${s.good} of ${s.strokes}</td>
+      <td>${LADDER.pct(s.good, s.strokes)}%</td><td>${s.target_pct == null ? "–" : `${s.target_pct}%`}${s.potting_goal == null ? "" : ` · ${s.potting_goal} balls`}</td><td>${ballsWords(s)}</td><td>${tag}</td></tr>`;
   }).join("");
   $("bench-runs-wrap").hidden = !runs.length;
   shownRuns = runs;
@@ -151,6 +253,7 @@ function planHtml(p, f, workOn, own) {
     ? `<div class="lbl">${your} training plan</div><div class="next">Work on ${esc(workOn)}.</div>
        <div class="small">Practice for it isn't in the app yet, so for now a coach sets the drills for it.</div>`
     : "";
+  if (p.rules === 2) return adaptivePlanHtml(p, f, own);
   const steps = LADDER.stages.map((name, i) => {
     const n = i + 1, cls = p.finished || n < p.stage ? "done" : n === p.stage ? "now" : "";
     return `<li class="${cls}">${cls === "done" ? "✓ " : ""}${n}. ${esc(name)}</li>`;
@@ -178,6 +281,40 @@ function planHtml(p, f, workOn, own) {
     ${p.finished ? "" : `<div class="small">${own ? "Shoot" : "They shoot"} the sets in the app, on the Training page.</div>`}`;
 }
 
+/** The same for a player on adaptive training: their path's four stages, the level, both goals and the next step. */
+function adaptivePlanHtml(p, f, own) {
+  const your = own ? "Your" : "Their", yourLow = your.toLowerCase(), stages = LADDER.path4, n = LADDER.SET_LENGTH;
+  const steps = stages.map((d, i) => {
+    const k = i + 1, cls = k < p.stage ? "done" : k === p.stage ? "now" : "";
+    return `<li class="${cls}">${cls === "done" ? "✓ " : ""}${k}. ${esc(d.name)}</li>`;
+  }).join("");
+  const title = `${your} ${esc(f.title)} path: ${p.finished ? "finished" : `stage ${p.stage} of ${stages.length}`}`;
+  const lines = [];
+  let next;
+  if (p.finished) next = `All four stages passed. Next: re-take the Benchmark Test to see what to work on next.`;
+  else {
+    const drill = stages[p.stage - 1], where = `${esc(drill.name)}${drill.levels > 1 ? `, level ${p.level}` : ""}`;
+    const stroke = p.target == null ? "" : `${LADDER.needed(p.target, n)} of ${n} strokes ${f.good} (${p.target}%)`;
+    const ball = drill.cueBall ? `made and ${drill.cueBall}` : "made", on = p.stage < stages.length ? `moves ${own ? "you" : "them"} on to stage ${p.stage + 1}` : "finishes the path";
+    if (p.moved) lines.push(`${your} potting moved ${own ? "you" : "them"} ${p.moved} to level ${p.level}.`);
+    if (p.next === "start") next = `Next: a first set of ${n} strokes. It sets ${yourLow} stroke goal.`;
+    else if (p.next === "test") {
+      next = `Next: a test on ${where}, ${n} strokes.`;
+      lines.push(p.passes ? `One test passed. One more in a row ${on}; it can be the same day.` : `Two passed tests in a row: that ${on}.`);
+      lines.push(`To pass: ${stroke}${drill.potting && p.pottingGoal != null ? `, and ${p.pottingGoal} of ${n} balls ${ball}` : ""}.`);
+      if (p.waiting) lines.push(`Level ${p.level + 1} is earned too, but the test comes first. If it isn't passed, practice goes on at level ${p.level + 1}.`);
+    } else {
+      next = `Next: a practice set of ${n} strokes on ${where}.`;
+      lines.push(p.strokesMet ? `The last set met the stroke goal: one more in a row brings the test. The goal is ${stroke}.`
+        : `The test comes after two sets in a row at the stroke goal, ${stroke}, or one set with every stroke good.`);
+      if (drill.potting) lines.push(p.pottingGoal == null ? `The balls made in the next set decide the potting goal for level ${p.level}.` : `Potting goal for the test: ${p.pottingGoal} of ${n} balls ${ball}.`);
+    }
+  }
+  return `<div class="lbl">${title}</div><ol>${steps}</ol>
+    <div class="next">${next}</div>${lines.map((l) => `<div class="small">${l}</div>`).join("")}
+    ${p.finished ? "" : `<div class="small">${own ? "Shoot" : "They shoot"} the sets in the app, on the Training page.</div>`}`;
+}
+
 /** Each set since the benchmark, in percent, against the target. */
 function drawPracticeChart(p, f) {
   benchChart?.destroy(); benchChart = null;
@@ -191,8 +328,9 @@ function drawPracticeChart(p, f) {
   const items = [["Practice set", "#e8792e", "dot"]];
   if (sets.some(test)) items.push(["Test", "#f4f4f5", "tri"]);
   if (p.target != null) {
-    datasets.push(line("Target", p.target, "#3987e5"), line(p.fromBenchmark ? "Benchmark" : "Started at", p.start, "#b4b4bb"));
-    items.push([`Target ${p.target}%`, "#3987e5", "ln dash"], [`${p.fromBenchmark ? "Benchmark" : "Started at"} ${p.start}%`, "#b4b4bb", "ln dash"]);
+    const goal = p.rules === 2 ? "Stroke goal" : "Target";
+    datasets.push(line(goal, p.target, "#3987e5"), line(p.fromBenchmark ? "Benchmark" : "Started at", p.start, "#b4b4bb"));
+    items.push([`${goal} ${p.target}%`, "#3987e5", "ln dash"], [`${p.fromBenchmark ? "Benchmark" : "Started at"} ${p.start}%`, "#b4b4bb", "ln dash"]);
   }
   $("bench-legend").innerHTML = legendHtml(items);
   benchChart = new Chart($("c-bench"), {
@@ -200,7 +338,7 @@ function drawPracticeChart(p, f) {
     options: {
       maintainAspectRatio: false, animation: { duration: 250 }, interaction: { mode: "index", intersect: false }, layout: { padding: { top: 8 } },
       plugins: { legend: { display: false }, tooltip: { filter: (it) => it.datasetIndex === 0, callbacks: {
-        title: (it) => { const s = sets[it[0].dataIndex]; return `${longDate(s.set_date)}, stage ${s.stage}${test(s) ? ` (test ${s.passed ? "passed" : "not passed"})` : ""}`; },
+        title: (it) => { const s = sets[it[0].dataIndex]; return `${longDate(s.set_date)}, stage ${s.stage}${s.level && LADDER.path4[s.stage - 1]?.levels > 1 ? `, level ${s.level}` : ""}${test(s) ? ` (test ${s.passed ? "passed" : "not passed"})` : ""}`; },
         label: (it) => { const s = sets[it.dataIndex]; return ` ${s.good} of ${s.strokes} ${f.good} (${it.raw}%)`; } } } },
       scales: {
         x: { ticks: { color: "#b4b4bb", autoSkip: true, maxTicksLimit: 8, maxRotation: 0 }, grid: { display: false } },
@@ -281,8 +419,8 @@ async function openBenchReport(run) {
     if (e.good) body += `<div class="lbl">What good looks like</div><div>${esc(e.good)}</div>`;
     if (e.why) body += `<div class="lbl">Why it matters</div><div>${esc(e.why)}</div>`;
     if (f && pct != null) {
-      const target = LADDER.target(pct);
-      body += `<div class="lbl">Your practice target</div><div>${target}% ${f.good}: ${LADDER.needed(target, 15)} of 15 strokes. You were at ${pct}% in this benchmark; the target is halfway from there to 100.</div>`;
+      const target = LADDER.target(pct), n = shownRules === 2 ? LADDER.SET_LENGTH : 15, word = shownRules === 2 ? "stroke goal" : "practice target";
+      body += `<div class="lbl">Your ${word}</div><div>${target}% ${f.good}: ${LADDER.needed(target, n)} of ${n} strokes. You were at ${pct}% in this benchmark; the ${shownRules === 2 ? "goal" : "target"} is halfway from there to 100.</div>`;
     }
     out.push(sec(e.title, body));
   } else out.push(sec("Your fundamentals", small("No stroke numbers yet: the scores need the sensor's strokes.")));
@@ -329,8 +467,7 @@ $("bench-report-back").onclick = () => show("who", "home");
 // A set's balls (practice_sets.pots, 2026-12-17): "12 of 15 made", with the misses' sides on hover; "–" on older sets.
 // A stage whose drill has a cue ball result adds it (cue_balls, 2026-12-20): "9 of 10 · followed in 5 of 9 (1 not marked)",
 // out of the balls made, as on the phones (Focus.kt, Practice.swift). Not marked is never counted as a no.
-// The words are the drill list's "Result 2 label" for the stage's drill; stage 3 is D07 Mighty X Follow.
-const CUE_BALL_WORDS = { 3: "followed in" };
+// The words are the drill list's "Result 2 label" for the stage's drill; stage 3 is D07 Mighty X Follow, 4 D08 Mighty X Stop.
 function ballsWords({ pots, cue_balls, stage }) {
   const marked = (pots || []).filter((p) => p);
   if (!marked.length) return "–";
@@ -339,5 +476,5 @@ function ballsWords({ pots, cue_balls, stage }) {
   const answers = pots.map((p, i) => (p === "made" ? cue_balls?.[i] : null)).filter((c) => c);
   if (!answers.length) return balls;
   const open = made - answers.length;
-  return `${balls} · ${CUE_BALL_WORDS[stage] || "cue ball"} ${answers.filter((c) => c === "yes").length} of ${made}${open ? ` (${open} not marked)` : ""}`;
+  return `${balls} · ${LADDER.path4[stage - 1]?.cueBall || "cue ball"} ${answers.filter((c) => c === "yes").length} of ${made}${open ? ` (${open} not marked)` : ""}`;
 }
