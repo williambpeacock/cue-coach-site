@@ -165,7 +165,9 @@ function mockCoaching(b) {
 const ASSIGNABLE = ["Make/miss", "Make + cue ball", "Cue ball zone"];  // as the database's assign rule
 let drillList = [];
 const drillOf = (a) => drillList.find((d) => d.drill_id === a.drill_id && d.level === a.drill_level && d.version === a.drill_version);
-const drillText = (a) => { const d = drillOf(a); return `${esc(d?.name || a.drill_id)}, level ${a.drill_level}`; };
+/** The drill's name today, whatever version was assigned (2026-12-24: a drill can be renamed). */
+const drillNameOf = (a) => (drillList.filter((d) => d.active && d.drill_id === a.drill_id).sort((x, y) => y.version - x.version)[0] || drillOf(a))?.name || a.drill_id;
+const drillText = (a) => `${esc(drillNameOf(a))}, level ${a.drill_level}`;
 const testMax = (a) => { const d = drillOf(a); return d?.shots ? d.shots * (d.scoring === "Make/miss" ? 1 : 2) * a.sets_per_test : null; };
 const shortDay = (iso) => dayOf(iso.slice(0, 10)).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
 const nameOf = (people, id) => { const p = people.find((x) => x.id === id); return p ? (p.display_name || p.player_code || "Someone") : "Someone"; };
@@ -442,7 +444,7 @@ const canRedo = (a, tests) => !!a && !a.target_set_at && tests.some((t) => t.ass
 const ENDED = { passed: "Passed", closed: "Closed", withdrawn: "Withdrawn", redone: "Baseline redone", active: "Current" };
 
 async function undoAssignment({ p, a }, action) {
-  const name = nameOf(studentsState.people, p.id), drill = drillOf(a)?.name || a.drill_id;
+  const name = nameOf(studentsState.people, p.id), drill = drillNameOf(a);
   if (studentsState.tests.some((t) => t.assignment_id === a.id && t.status === "in_progress")) {
     return studentsMsg(`${name} is shooting a test on ${drill} right now. Try again once it's sent.`, true);
   }
@@ -575,8 +577,8 @@ function openStudentLog(p) {
 }
 
 // The drills by skill (Billy, 2026-12-19; docs/plans/drill_groups_plan.md): the same groups as the phones
-// (DrillCatalog on Android and iPhone). Any other shot type goes under "Other".
-const DRILL_GROUPS = [["Straight stroke", ["Center ball"]], ["Stop", ["Stop", "Stun"]], ["Follow", ["Follow", "Stun follow"]],
+// (DrillCatalog on Android and iPhone). "Center ball" is the old word for "Straight stroke" (2026-12-24). Any other shot type goes under "Other".
+const DRILL_GROUPS = [["Straight stroke", ["Straight stroke", "Center ball"]], ["Stop", ["Stop", "Stun"]], ["Follow", ["Follow", "Stun follow"]],
   ["Draw", ["Draw", "Stun draw"]], ["Potting", ["Cut"]], ["Banks", ["Bank"]]];
 const drillGroup = (d) => (DRILL_GROUPS.find(([, types]) => types.includes(d.shot_type)) || ["Other"])[0];
 
@@ -603,7 +605,7 @@ function openAssign({ p, a }) {
     if (!(sets >= 1 && sets <= 10)) return studentsMsg("Sets per test is 1 to 10.", true);
     // Assigning mid-test replaces the drill they're shooting (how Koby's 26 Nov mix-up began).
     if (a && studentsState.tests.some((t) => t.assignment_id === a.id && t.status === "in_progress") &&
-        !confirm(`${name} is shooting a test on ${drillOf(a)?.name || a.drill_id} right now. Assign ${d.name} anyway? It replaces the drill they're testing on.`)) return;
+        !confirm(`${name} is shooting a test on ${drillNameOf(a)} right now. Assign ${d.name} anyway? It replaces the drill they're testing on.`)) return;
     $("as-go").disabled = true;
     try {
       const r = await coachingCall({ action: "assign", student_id: p.id, drill_id: d.drill_id, level: d.level, sets_per_test: sets,

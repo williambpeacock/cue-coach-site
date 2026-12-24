@@ -823,7 +823,7 @@ details summary { cursor: pointer; color: var(--accent); }
 <script src="dashboard.js" defer></script>
 <script src="feedback.js" defer></script>
 <script src="updates.js" defer></script>
-<script src="coaching.js?v=20261224" defer></script>
+<script src="coaching.js?v=20261224b" defer></script>
 <script src="drills.js?v=20261224" defer></script>
 <script src="people.js" defer></script>
 <script src="leads.js" defer></script>
@@ -1185,11 +1185,21 @@ function boardTrend(scores, max) {  // the last 5 sets against the 5 before them
   if (Math.abs(diff) < (max ? 0.05 * max : Math.max(0.5, 0.1 * before))) return `<span class="flat" title="about the same as the 5 sets before">→</span>`;
   return `<span class="${diff > 0 ? "up" : "down"}" title="last 5 sets against the 5 before">${diff > 0 ? "↑" : "↓"} ${diff > 0 ? "+" : ""}${fmt(diff)}</span>`;
 }
+/** Each set gets its drill's current name (Billy, 2026-12-24: D05 is renamed): the drill list's, or the player's newest set's
+ *  when the drill isn't on it any more. A set keeps the name it was shot under in `drill`, which the Practice Drill Report asks by. */
+function useCurrentNames(sets, drills) {
+  const at = (s) => s.drill_date + String(s.set_no).padStart(4, "0"), newest = {}, listed = {};
+  for (const s of sets) if (s.list_drill_id && !(newest[s.list_drill_id] && at(newest[s.list_drill_id]) > at(s))) newest[s.list_drill_id] = s;
+  for (const d of drills) if (d.active && !(listed[d.drill_id]?.version > d.version)) listed[d.drill_id] = d;
+  const names = Object.fromEntries(Object.entries(newest).map(([id, s]) => [id, listed[id]?.name || s.list_name]));
+  for (const s of sets) if (s.list_drill_id) s.list_name = names[s.list_drill_id];
+}
 async function loadScoreboard() {
   const panel = $("scoreboard-panel"), code = playerCode;
   let sets;
   allSets = [];
-  try { sets = await rows("drill_sets", { player_code: code }); }
+  const names = ctable("drills", (q) => q.eq("active", true), (d) => d.active).catch(() => []);  // without the list, the sets' own names do
+  try { sets = await rows("drill_sets", { player_code: code }); useCurrentNames(sets, await names); }
   catch (e) { panel.hidden = true; drawPracticePicker(); drawProgress(); return; }
   if (code !== playerCode) return;  // another player was picked meanwhile
   allSets = sets;
