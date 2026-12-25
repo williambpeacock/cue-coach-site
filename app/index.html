@@ -1707,29 +1707,35 @@ $("share-make").onclick = async () => {
   $("share-make").disabled = false;
 };
 // ---- Practice Drill Report (2026-12-01). The sets come from drill_sets (loadScoreboard's allSets).
-// High run drills are left out for now (docs/plans/high_run_plan.md): the report compares sets of the same length, by the drill's name.
+// High run drills are left out for now (docs/plans/high_run_plan.md): the report compares sets of the same length.
+// One entry per drill, by its number on the drill list, so a renamed drill stays one (Billy, 2026-12-24). A set without a
+// number goes by a name the player's numbered sets have; a player's own drill by its name (case and spaces don't matter).
 const practiceName = (d) => d.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const practiceKeys = () => {
+  const ids = {};
+  for (const s of allSets) if (s.list_drill_id) for (const n of [s.drill, s.list_name]) if (n) ids[practiceName(n)] = s.list_drill_id;
+  return (s) => s.list_drill_id || ids[practiceName(s.drill)] || practiceName(s.drill);
+};
 const practiceSets = () => {
-  const runs = new Set(allSets.filter((s) => s.drill && s.scoring === "High run").map((s) => practiceName(s.drill)));
-  return allSets.filter((s) => s.drill && s.shots && !runs.has(practiceName(s.drill))).sort((a, b) =>
+  const keyOf = practiceKeys(), runs = new Set(allSets.filter((s) => s.drill && s.scoring === "High run").map(keyOf));
+  return allSets.filter((s) => s.drill && s.shots && !runs.has(keyOf(s))).sort((a, b) =>
     a.drill_date === b.drill_date ? b.set_no - a.set_no : (a.drill_date < b.drill_date ? 1 : -1));
 };
 function drawPracticePicker() {
   const sets = practiceSets();
   $("practice-panel").hidden = !sets.length;
   if (!sets.length) return;
-  // One entry per drill (names that differ only in case or spaces are one drill), newest first.
-  const drills = [];
-  for (const s of sets) if (!drills.some((d) => practiceName(d) === practiceName(s.drill))) drills.push(s.drill);
+  const keyOf = practiceKeys(), drills = new Map();  // newest first; the name is the drill's name today
+  for (const s of sets) if (!drills.get(keyOf(s))?.list_drill_id && (s.list_drill_id || !drills.has(keyOf(s)))) drills.set(keyOf(s), s);
   const keep = $("practice-drill").value;
-  $("practice-drill").innerHTML = drills.map((d) => `<option>${esc(d)}</option>`).join("");
-  if (drills.includes(keep)) $("practice-drill").value = keep;
+  $("practice-drill").innerHTML = [...drills].map(([k, s]) => `<option value="${esc(k)}">${esc(s.list_drill_id ? s.list_name : s.drill)}</option>`).join("");
+  if (drills.has(keep)) $("practice-drill").value = keep;
   drawPracticeSets();
   $("practice-msg").textContent = "";
 }
 function drawPracticeSets() {
-  const name = practiceName($("practice-drill").value);
-  $("practice-set").innerHTML = practiceSets().filter((s) => practiceName(s.drill) === name).map((s) =>
+  const keyOf = practiceKeys(), key = $("practice-drill").value;
+  $("practice-set").innerHTML = practiceSets().filter((s) => keyOf(s) === key).map((s) =>
     `<option value="${s.drill_date}|${s.set_no}">${shortDay(s.drill_date)} · set ${s.set_no} · ${s.made} of ${s.shots}</option>`).join("");
 }
 $("practice-drill").onchange = drawPracticeSets;
@@ -1743,11 +1749,12 @@ function practiceShowing(on) {
 $("practice-make").onclick = async () => {
   const [date, setNo] = ($("practice-set").value || "").split("|");
   if (!date) return;
+  const drill = practiceSets().find((s) => s.drill_date === date && s.set_no === Number(setNo)).drill;  // as it was called that day
   if (mock) { $("practice-msg").textContent = "The mock page can't make reports: sign in to try it."; return; }
   $("practice-make").disabled = true; $("practice-msg").textContent = "Making the report…";
   try {
     const res = await callFunction("report", { method: "POST", body: JSON.stringify({
-      action: "practice", player_code: playerCode, drill: $("practice-drill").value, date, set_no: Number(setNo) }) });
+      action: "practice", player_code: playerCode, drill, date, set_no: Number(setNo) }) });
     const data = await res.json().catch(() => null);
     if (!data?.ok) throw new Error(data?.error || `couldn't make the report (HTTP ${res.status})`);
     practiceHtml = data.html;
