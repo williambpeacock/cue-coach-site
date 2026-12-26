@@ -116,7 +116,9 @@ function tableSvg(d, opts = {}) {
   balls.forEach((b, i) => {
     const [cx, cy] = at(b.at);
     s.push(`<circle cx="${cx}" cy="${cy}" r="${gap.length ? real : BALL}" fill="var(--orange)"/>`);
-    if (spots > 1 && (zoned.length || d.numbered)) s.push(`<text x="${cx}" y="${cy - BALL - .05}" font-size=".14" text-anchor="middle" fill="#f0f0f0">${i + 1}</text>`);
+    // The number goes above the ball, or beside it when the ball is against the foot rail, clear of the rail's marks (D26, 2026-12-26).
+    const beside = b.at[0] > LEN - .25;
+    if (spots > 1 && (zoned.length || d.numbered)) s.push(`<text x="${cx + (beside ? BALL + .1 : 0)}" y="${beside ? cy + .05 : cy - BALL - .05}" font-size=".14" text-anchor="middle" fill="#f0f0f0">${i + 1}</text>`);
   });
   for (const [p, spot, color] of [[d.object_ball, d.object_ball_spot, "var(--orange)"], [d.cue_ball, d.cue_ball_spot, "#f0f0f0"]]) {
     if (!ok(p)) continue;
