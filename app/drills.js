@@ -33,12 +33,27 @@ async function loadDrills(tab = "list") {
 
 const zoneWords = (n) => (n === 0.5 ? "½ ball" : n === 1 ? "1 ball" : `${n} balls`);
 
+// The phones' names for the metrics: the "name" of each one in the Android repo's app/src/main/assets/metrics.json.
+// Change them there first, then here. A metric not listed shows its ID with spaces.
+const METRIC_NAMES = {
+  address: "Cue angle at address", impact: "Cue angle at impact", twist: "Cue twist", pause: "Pause",
+  straightness: "Forward stroke straightness", straightness_overall: "Straightness", side_to_side: "Side to side",
+  decel: "Decel at impact", level: "Speed levelled off", quiet: "Follow-through quiet time", speed: "Impact speed",
+  backstroke: "Backstroke length", follow_through: "Follow-through length", tempo: "Tempo",
+  straight_score: "Straightness score", elbow: "Elbow drop", ball_speed: "Ball speed",
+  twist_after: "Cue twist after impact", ramp: "Speed ramp", speed_lost_peak: "Speed lost from peak",
+  ft_stop: "Follow-through stop time", timing_overall: "Timing", settled_address: "Settled at address",
+  still_finish: "Still at the finish", forward_stroke: "Forward stroke length", ft_time: "Follow-through time",
+  backswing: "Backswing time",
+};
+const metricName = (id) => METRIC_NAMES[id] || String(id).replace(/_/g, " ");
+
 function drawDrillList() {
   const byDrill = new Map();
   for (const d of libDrills) byDrill.set(d.drill_id, [...(byDrill.get(d.drill_id) || []), d]);
   const q = $("dl-search").value.trim().toLowerCase();
   const found = [...byDrill.values()].filter((levels) => !q || levels.some((d) =>
-    [d.drill_id, d.name, drillGroup(d), d.shot_type, d.scoring, d.description, d.credit, (d.key_metrics || []).join(" ")].join(" ").toLowerCase().includes(q)));
+    [d.drill_id, d.name, drillGroup(d), d.shot_type, d.scoring, d.description, d.credit, (d.key_metrics || []).map(metricName).join(" ")].join(" ").toLowerCase().includes(q)));
   const groups = [...DRILL_GROUPS.map(([g]) => g), "Other"].map((g) => [g, found.filter((levels) => drillGroup(levels[0]) === g)]).filter(([, l]) => l.length);
   const shown = groups.some(([g]) => g === libGroup) ? libGroup : "All";  // a search can empty the group that was picked
   $("dl-groups").innerHTML = [["All", found], ...groups].map(([g, l]) => `<button data-group="${esc(g)}" aria-pressed="${g === shown}">${esc(g)} <i>${l.length}</i></button>`).join("");
@@ -56,7 +71,7 @@ function drillCard(levels) {
   const id = levels[0].drill_id, d = levels.find((x) => x.level === libLevel[id]) || levels[0];
   const spec = { ...(d.spec || {}), pocket: d.spec?.pocket ?? d.pocket, shot_type: d.shot_type };
   const zone = drillRoundZone(spec), long = (d.description || "").length > 170, open = libOpen.has(id);
-  const metrics = (d.key_metrics || []).map((m) => esc(String(m).replace(/_/g, " "))).join(", ");
+  const metrics = (d.key_metrics || []).map((m) => esc(metricName(m))).join(", ");
   return `<div class="dcard" data-drill="${esc(id)}">
     <div class="dtable">${drillTableSvg(spec)}${zone ? `<div class="dclose">${drillZoneSvg(spec)}<div class="small">The zone, close up</div></div>` : ""}${drillSpacingSvgs(spec).map(([name, svg]) => `<div class="dclose">${svg}<div class="small">${name}, close up</div></div>`).join("")}</div>
     <div class="dinfo">
