@@ -93,9 +93,12 @@ const LADDER = {
   /** A test: the stroke goal, and the potting goal where the drill has one. */
   testPassed(s, goal, pottingGoal) { return this.strokeMet(s, goal) && (pottingGoal == null || this.balls(s) >= pottingGoal); },
 
+  /** Every measured stroke good, with at most two unmeasured. A passed test like this needs no second one (decision 23). */
+  perfectStrokes(s) { return s.good === s.strokes && s.strokes >= this.length(s) - 2; },
+
   /**
-   * Adaptive training. Potting moves the level, the stroke earns the stage test, two passes in a row move the
-   * player to the next stage. stage 5: the path is finished. strokesMet, ups and downs count sets in a row, and
+   * Adaptive training. Potting moves the level, the stroke earns the stage test, two passes in a row (or one with
+   * every stroke good) move the player to the next stage. stage 5: the path is finished. strokesMet, ups and downs count sets in a row, and
    * are 0 once they have done their work. moved: "up" or "down" when the last counted set changed the level.
    */
   adaptivePath(sets, run, fundamental) {
@@ -114,7 +117,7 @@ const LADDER = {
       moved = null;
       if (kind === "test") {
         if (s.passed ?? this.testPassed(s, goal, drill.potting ? goals[level] : null)) {
-          if (passes === 0) { passes = 1; lastPass = s.set_date; continue; }
+          if (passes === 0 && !this.perfectStrokes(s)) { passes = 1; lastPass = s.set_date; continue; }
           stage++; level = 1; goals = {}; ups = 0; downs = 0; waiting = false;
         } else if (waiting) move(1);
         due = false; passes = 0; lastPass = null; strokesMet = 0;
@@ -187,7 +190,7 @@ function practiceTest(p) {
 function adaptiveCards(p) {
   if (p.finished) return p.start == null ? "" : card("Stroke goal", `${p.target}%`, `${p.fromBenchmark ? "benchmark" : "started at"} ${p.start}%`);
   const drill = LADDER.path4[p.stage - 1], n = LADDER.SET_LENGTH, last = p.sets.filter((s) => s.rules === 2 && s.kind === "test" && s.stage === p.stage).pop();
-  const test = p.passes ? ["1 of 2 passed", "1 more in a row moves on"] : p.next === "test" ? ["Next", "2 in a row to move on"]
+  const test = p.passes ? ["1 of 2 passed", "1 more in a row moves on"] : p.next === "test" ? ["Next", "2 in a row, or 1 perfect"]
     : last && !last.passed ? ["Last one not passed", shortDate(last.set_date)] : ["Not yet", "the stroke goal brings it"];
   return [
     card("Stage", `${p.stage} of ${LADDER.path4.length}`, drill.name),
@@ -300,7 +303,7 @@ function adaptivePlanHtml(p, f, own) {
     if (p.next === "start") next = `Next: a first set of ${n} strokes. It sets ${yourLow} stroke goal.`;
     else if (p.next === "test") {
       next = `Next: a test on ${where}, ${n} strokes.`;
-      lines.push(p.passes ? `One test passed. One more in a row ${on}; it can be the same day.` : `Two passed tests in a row: that ${on}.`);
+      lines.push(p.passes ? `One test passed. One more in a row ${on}; it can be the same day.` : `Two passed tests in a row, or one with every stroke good: that ${on}.`);
       lines.push(`To pass: ${stroke}${drill.potting && p.pottingGoal != null ? `, and ${p.pottingGoal} of ${n} balls ${ball}` : ""}.`);
       if (p.waiting) lines.push(`Level ${p.level + 1} is earned too, but the test comes first. If it isn't passed, practice goes on at level ${p.level + 1}.`);
     } else {
