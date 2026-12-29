@@ -162,7 +162,7 @@ function drawDefinitions() {
     <div class="defs">
       ${card("", "Make/miss", "1 point for each ball made. With 10 shots, the best score is 10.")}
       ${card("", "Make + cue ball", "2 points a shot: 1 for making the ball, 1 more if the cue ball does what the drill asks. With 10 shots, the best score is 20.")}
-      ${card("", "High run", "Shoot until you miss. Your score is the balls you made in a row. A scratch ends the run, and that ball doesn't count. Made them all? Set the balls up again and keep shooting from where the cue ball is. There is no top score.")}
+      ${card("", "High run", "Shoot until you miss. Your score is the balls you made in a row. A scratch ends the run, and that ball doesn't count. If the drill says where the cue ball must stop, missing that spot ends the run the same way. Made them all? Set the balls up again and keep shooting from where the cue ball is. There is no top score.")}
     </div>
     <h2>Placing the balls</h2>
     <div class="defs">
