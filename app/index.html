@@ -352,6 +352,15 @@ details summary { cursor: pointer; color: var(--accent); }
     <p class="small">Need help or an invite? Email <a href="mailto:team@cue-coach.com">team@cue-coach.com</a></p>
   </section>
 
+  <!-- The password email's link (2026-12-29) opens here, at #password=<one-time code>, not at supabase.co: a link to
+       another site helped put it in spam. The code is used only on the tap, as mail scanners open links too. -->
+  <section class="panel" id="pwlink" hidden>
+    <h2>Choose your Cue Coach password</h2>
+    <p>Tap Continue to choose the password for your Cue Coach account.</p>
+    <button class="primary" type="button" id="pwlink-go" style="max-width: 360px">Continue</button>
+    <div id="pwlink-msg" class="msg"></div>
+  </section>
+
   <section class="panel" id="reset" hidden>
     <h2>Choose a new password</h2>
     <form id="reset-form">
@@ -846,7 +855,7 @@ const $ = (id) => document.getElementById(id);
 const TAB_OF = { home: "home-link", day: "home-link", drills: "drills-link", students: "students-link", team: "team-link", overview: "team-link", people: "team-link", updates: "team-link", leads: "team-link", stock: "team-link", dash: "team-link" };
 let viewFrom = null;  // "coaches" or "team" while showing someone else's log from there
 const show = (...ids) => {
-  ["signin", "reset", "home", "day", "who", "drills", "team", "overview", "people", "updates", "students", "leads", "stock", "dash", "feedback", "report-view", "bench-report", "delete-account"].forEach((id) => ($(id).hidden = !ids.includes(id)));
+  ["signin", "pwlink", "reset", "home", "day", "who", "drills", "team", "overview", "people", "updates", "students", "leads", "stock", "dash", "feedback", "report-view", "bench-report", "delete-account"].forEach((id) => ($(id).hidden = !ids.includes(id)));
   // Someone else's log opened from Coaches Corner or Team keeps that tab lit, with a back link (2026-11-27).
   const inLog = ids.some((id) => ["home", "day", "report-view", "bench-report"].includes(id));
   if (!inLog) viewFrom = null;
@@ -889,6 +898,7 @@ async function rows(view, filter = {}) {
 }
 
 async function start() {
+  if (mock && linkCode()) return showLink();
   if (mock) {  // ?mock=1&role=staff tries the page as another role
     me = { ...(await fromMock("profiles"))[0] };
     me.role = new URLSearchParams(location.search).get("role") || me.role;
@@ -898,6 +908,7 @@ async function start() {
   const recovering = /type=recovery/.test(location.hash + location.search);  // read before the library clears it
   db = supabase.createClient(CUE_CONFIG.SUPABASE_URL, CUE_CONFIG.SUPABASE_PUBLISHABLE_KEY);
   db.auth.onAuthStateChange((event) => { if (event === "PASSWORD_RECOVERY") showReset(); });
+  if (linkCode()) return showLink();
   const { data: { session } } = await db.auth.getSession();
   if (recovering && session) return showReset();
   if (!session) {
@@ -987,7 +998,7 @@ function route(hash) {
     show("who", "home"); showTab("log");
   } finally { routing = false; }
 }
-window.addEventListener("popstate", () => { if (me) route(location.hash); });
+window.addEventListener("popstate", () => { if (me && !linkCode()) route(location.hash); });
 function loadTeam() {
   setAddr("#team");
   show("who", "team");
@@ -1886,6 +1897,24 @@ $("forgot").onclick = async () => {
   if (!$("email").value) return ($("signin-msg").textContent = "Type your email first.");
   const { error } = await db.auth.resetPasswordForEmail($("email").value, { redirectTo: location.origin + location.pathname });
   $("signin-msg").textContent = error ? error.message : "If that email has an account, a reset link is on its way.";
+};
+// The password email's link: #password=<one-time code> (the email's wording: cloud/production/email_templates.md).
+const linkCode = () => location.hash.match(/^#password=([\w-]{20,})$/)?.[1];
+const showLink = () => { $("pwlink-msg").textContent = ""; $("pwlink-go").disabled = false; show("pwlink"); };
+window.addEventListener("hashchange", () => { if (linkCode()) showLink(); });  // the link opened in a tab already on this page
+$("pwlink-go").onclick = async () => {
+  const code = linkCode();
+  if (!code) return location.reload();
+  $("pwlink-go").disabled = true; $("pwlink-msg").textContent = "Checking the link…";
+  const { error } = mock ? { error: null } : await db.auth.verifyOtp({ type: "recovery", token_hash: code });
+  if (error && !(error.status >= 400 && error.status < 500 && error.status !== 429)) {  // no connection or too many tries: the link may still be good
+    $("pwlink-go").disabled = false;
+    return ($("pwlink-msg").textContent = "Couldn't check the link just now. Check your connection and try again in a minute.");
+  }
+  history.replaceState(null, "", location.pathname + location.search);
+  if (!error) return showReset();
+  show("signin");
+  $("signin-msg").textContent = "That link has expired or was already used. Type your email and tap Forgot password? for a new one, and use only the newest email.";
 };
 // The password page; the age box shows when this login has no 13-or-over answer yet.
 async function showReset() {
